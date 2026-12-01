@@ -2,23 +2,34 @@ package http
 
 import (
 	"net/http"
+	"net/url"
 	"time"
 
+	"github.com/awiligar/api-ajarai/internal/config"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func NewRouter(pool *pgxpool.Pool) http.Handler {
+func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(cors(cfg.FrontendURL))
 
 	health := newHealthHandler(pool)
 	r.Get("/healthz", health.ServeHTTP)
+
+	auth := newAuthHandler(pool, cfg, sender)
+	r.Route("/auth", func(r chi.Router) {
+		r.Post("/magic-link", auth.requestMagicLink)
+		r.Post("/verify", auth.verifyMagicLink)
+		r.Get("/me", auth.currentUser)
+		r.Post("/logout", auth.logout)
+	})
 
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -27,4 +38,33 @@ func NewRouter(pool *pgxpool.Pool) http.Handler {
 	})
 
 	return r
+}
+
+func cors(frontendURL string) func(http.Handler) http.Handler {
+	parsed, _ := url.Parse(frontendURL)
+	allowedOrigin := parsed.Scheme + "://" + parsed.Host
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			origin := r.Header.Get("Origin")
+			w.Header().Add("Vary", "Origin")
+			if origin != "" && origin == allowedOrigin {
+				w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			}
+
+			if r.Method == http.MethodOptions {
+				if origin != allowedOrigin {
+					http.Error(w, "origin not allowed", http.StatusForbidden)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }
