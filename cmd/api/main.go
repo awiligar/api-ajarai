@@ -12,7 +12,11 @@ import (
 
 	"github.com/awiligar/api-ajarai/internal/config"
 	"github.com/awiligar/api-ajarai/internal/db"
+	"github.com/awiligar/api-ajarai/internal/email"
 	apphttp "github.com/awiligar/api-ajarai/internal/http"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/joho/godotenv"
 )
 
@@ -36,9 +40,23 @@ func main() {
 	}
 	defer pool.Close()
 
+	awsOptions := []func(*awsconfig.LoadOptions) error{
+		awsconfig.WithRegion(cfg.AWSRegion),
+	}
+	if cfg.AWSAccessKeyID != "" {
+		awsOptions = append(awsOptions, awsconfig.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(cfg.AWSAccessKeyID, cfg.AWSSecretAccessKey, ""),
+		))
+	}
+	awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsOptions...)
+	if err != nil {
+		log.Fatalf("AWS config: %v", err)
+	}
+	sender := email.NewSES(sesv2.NewFromConfig(awsCfg), cfg.SESFrom)
+
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      apphttp.NewRouter(pool),
+		Handler:      apphttp.NewRouter(pool, cfg, sender),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
