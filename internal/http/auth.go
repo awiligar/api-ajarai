@@ -26,7 +26,7 @@ import (
 const (
 	magicLinkLifetime = 15 * time.Minute
 	sessionLifetime   = 30 * 24 * time.Hour
-	sessionCookieName = "ajarai_session"
+	sessionCookieName = "session"
 )
 
 type MagicLinkSender interface {
