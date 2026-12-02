@@ -14,9 +14,16 @@ type Querier interface {
 	ConsumeMagicLink(ctx context.Context, tokenHash string) (pgtype.UUID, error)
 	CountRecentMagicLinks(ctx context.Context, email string) (int64, error)
 	CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error)
+	CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
+	DeletePlatform(ctx context.Context, slug string) error
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
+	GetActivePlatformBySlug(ctx context.Context, slug string) (Platform, error)
+	GetPlatformBySlug(ctx context.Context, slug string) (Platform, error)
 	GetUserBySessionTokenHash(ctx context.Context, tokenHash string) (GetUserBySessionTokenHashRow, error)
+	ListActivePlatforms(ctx context.Context) ([]Platform, error)
+	ListPlatforms(ctx context.Context) ([]Platform, error)
+	UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) (Platform, error)
 }
 
 var _ Querier = (*Queries)(nil)

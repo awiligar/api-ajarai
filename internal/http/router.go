@@ -31,6 +31,18 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Post("/logout", auth.logout)
 	})
 
+	platforms := newPlatformHandler(pool)
+	r.Route("/platforms", func(r chi.Router) {
+		r.Group(func(r chi.Router) {
+			r.Use(requireAdmin(pool))
+			r.Get("/", platforms.list)
+			r.Post("/", platforms.create)
+			r.Get("/{slug}", platforms.get)
+			r.Patch("/{slug}", platforms.update)
+			r.Delete("/{slug}", platforms.delete)
+		})
+	})
+
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
@@ -51,7 +63,7 @@ func cors(frontendURL string) func(http.Handler) http.Handler {
 			if origin != "" && origin == allowedOrigin {
 				w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			}
 

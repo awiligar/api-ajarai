@@ -28,6 +28,24 @@ type Membership struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type Platform struct {
+	ID            pgtype.UUID        `json:"id"`
+	Slug          string             `json:"slug"`
+	Name          string             `json:"name"`
+	LogoUrl       pgtype.Text        `json:"logo_url"`
+	WebsiteUrl    string             `json:"website_url"`
+	ReferralUrl   pgtype.Text        `json:"referral_url"`
+	Tagline       []byte             `json:"tagline"`
+	Description   []byte             `json:"description"`
+	WorkTypes     []string           `json:"work_types"`
+	AvailableInID pgtype.Bool        `json:"available_in_id"`
+	Status        string             `json:"status"`
+	IsFeatured    bool               `json:"is_featured"`
+	SortOrder     int32              `json:"sort_order"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Session struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserID    pgtype.UUID        `json:"user_id"`
