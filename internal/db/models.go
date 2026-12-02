@@ -10,10 +10,21 @@ import (
 
 type MagicLink struct {
 	ID        pgtype.UUID        `json:"id"`
-	UserID    pgtype.UUID        `json:"user_id"`
+	Email     string             `json:"email"`
 	TokenHash string             `json:"token_hash"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	UsedAt    pgtype.Timestamptz `json:"used_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type Membership struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	OrderID   pgtype.UUID        `json:"order_id"`
+	Source    string             `json:"source"`
+	StartsAt  pgtype.Timestamptz `json:"starts_at"`
+	EndsAt    pgtype.Timestamptz `json:"ends_at"`
+	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
@@ -26,8 +37,20 @@ type Session struct {
 }
 
 type User struct {
-	ID        pgtype.UUID        `json:"id"`
-	Email     string             `json:"email"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID             pgtype.UUID        `json:"id"`
+	Email          string             `json:"email"`
+	Role           string             `json:"role"`
+	LastLoginAt    pgtype.Timestamptz `json:"last_login_at"`
+	DisplayName    pgtype.Text        `json:"display_name"`
+	Bio            pgtype.Text        `json:"bio"`
+	CountryCode    pgtype.Text        `json:"country_code"`
+	Timezone       pgtype.Text        `json:"timezone"`
+	Locale         string             `json:"locale"`
+	GithubUsername pgtype.Text        `json:"github_username"`
+	XUsername      pgtype.Text        `json:"x_username"`
+	LinkedinUrl    pgtype.Text        `json:"linkedin_url"`
+	WebsiteUrl     pgtype.Text        `json:"website_url"`
+	Skills         []string           `json:"skills"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }

@@ -12,8 +12,8 @@ import (
 
 type Querier interface {
 	ConsumeMagicLink(ctx context.Context, tokenHash string) (pgtype.UUID, error)
+	CountRecentMagicLinks(ctx context.Context, email string) (int64, error)
 	CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error)
-	CreateOrGetUserByEmail(ctx context.Context, email string) (pgtype.UUID, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
 	GetUserBySessionTokenHash(ctx context.Context, tokenHash string) (GetUserBySessionTokenHashRow, error)
