@@ -35,4 +35,6 @@ vendor/
 
 # Configuration files
 .env
+.env.*
+!.env.example
 config.yaml
