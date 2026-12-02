@@ -24,9 +24,10 @@ import (
 )
 
 const (
-	magicLinkLifetime = 15 * time.Minute
-	sessionLifetime   = 30 * 24 * time.Hour
-	sessionCookieName = "session"
+	magicLinkLifetime      = 15 * time.Minute
+	sessionLifetime        = 30 * 24 * time.Hour
+	sessionCookieName      = "session"
+	maxMagicLinksPerWindow = 5
 )
 
 type MagicLinkSender interface {
@@ -64,10 +65,16 @@ func (h *authHandler) requestMagicLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	queries := db.New(h.pool)
-	userID, err := queries.CreateOrGetUserByEmail(r.Context(), email)
+	recentMagicLinks, err := queries.CountRecentMagicLinks(r.Context(), email)
 	if err != nil {
-		log.Printf("create or get auth user failed: %v", err)
+		log.Printf("count recent magic links failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not process sign-in request")
+		return
+	}
+	if recentMagicLinks >= maxMagicLinksPerWindow {
+		writeJSON(w, http.StatusAccepted, map[string]string{
+			"message": "If the address can receive email, a sign-in link will be sent.",
+		})
 		return
 	}
 
@@ -80,7 +87,7 @@ func (h *authHandler) requestMagicLink(w http.ResponseWriter, r *http.Request) {
 
 	expiresAt := time.Now().Add(magicLinkLifetime)
 	_, err = queries.CreateMagicLink(r.Context(), db.CreateMagicLinkParams{
-		UserID:    userID,
+		Email:     email,
 		TokenHash: tokenHash,
 		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
 	})
@@ -107,10 +114,15 @@ func (h *authHandler) requestMagicLink(w http.ResponseWriter, r *http.Request) {
 
 func (h *authHandler) verifyMagicLink(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Token string `json:"token"`
+		Token        string `json:"token"`
+		ResponseMode string `json:"response_mode"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if request.ResponseMode != "" && request.ResponseMode != "cookie" && request.ResponseMode != "bearer" {
+		writeError(w, http.StatusBadRequest, "invalid response mode")
 		return
 	}
 	if !validToken(request.Token) {
@@ -160,20 +172,32 @@ func (h *authHandler) verifyMagicLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if request.ResponseMode == "bearer" {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, map[string]string{
+			"session_token": sessionToken,
+			"token_type":    "Bearer",
+			"expires_at":    sessionExpiresAt.UTC().Format(time.RFC3339),
+		})
+		return
+	}
+
 	h.setSessionCookie(w, sessionToken, sessionExpiresAt)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "signed in"})
 }
 
 func (h *authHandler) currentUser(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil || !validToken(cookie.Value) {
+	sessionToken, fromCookie := sessionTokenFromRequest(r)
+	if !validToken(sessionToken) {
 		writeError(w, http.StatusUnauthorized, "not signed in")
 		return
 	}
 
-	user, err := db.New(h.pool).GetUserBySessionTokenHash(r.Context(), hashToken(cookie.Value))
+	user, err := db.New(h.pool).GetUserBySessionTokenHash(r.Context(), hashToken(sessionToken))
 	if errors.Is(err, pgx.ErrNoRows) {
-		h.clearSessionCookie(w)
+		if fromCookie {
+			h.clearSessionCookie(w)
+		}
 		writeError(w, http.StatusUnauthorized, "not signed in")
 		return
 	}
@@ -186,13 +210,14 @@ func (h *authHandler) currentUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"id":    user.ID.String(),
 		"email": user.Email,
+		"role":  user.Role,
 	})
 }
 
 func (h *authHandler) logout(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err == nil && validToken(cookie.Value) {
-		if err := db.New(h.pool).DeleteSessionByTokenHash(r.Context(), hashToken(cookie.Value)); err != nil {
+	sessionToken, _ := sessionTokenFromRequest(r)
+	if validToken(sessionToken) {
+		if err := db.New(h.pool).DeleteSessionByTokenHash(r.Context(), hashToken(sessionToken)); err != nil {
 			log.Printf("delete session failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not sign out")
 			return
@@ -213,6 +238,22 @@ func (h *authHandler) magicLinkURL(token string) (string, error) {
 	query.Set("token", token)
 	link.RawQuery = query.Encode()
 	return link.String(), nil
+}
+
+func sessionTokenFromRequest(r *http.Request) (string, bool) {
+	if authorization := r.Header.Get("Authorization"); authorization != "" {
+		fields := strings.Fields(authorization)
+		if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") || !validToken(fields[1]) {
+			return "", false
+		}
+		return fields[1], false
+	}
+
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return "", false
+	}
+	return cookie.Value, true
 }
 
 func (h *authHandler) setSessionCookie(w http.ResponseWriter, token string, expiresAt time.Time) {

@@ -12,12 +12,18 @@ import (
 )
 
 const consumeMagicLink = `-- name: ConsumeMagicLink :one
-UPDATE magic_links
-SET used_at = NOW()
-WHERE token_hash = $1
-  AND used_at IS NULL
-  AND expires_at > NOW()
-RETURNING user_id
+WITH consumed AS (
+  UPDATE magic_links
+  SET used_at = NOW()
+  WHERE token_hash = $1
+    AND used_at IS NULL
+    AND expires_at > NOW()
+  RETURNING email
+)
+INSERT INTO users (email, last_login_at)
+SELECT email, NOW() FROM consumed
+ON CONFLICT (email) DO UPDATE SET last_login_at = NOW()
+RETURNING id AS user_id
 `
 
 func (q *Queries) ConsumeMagicLink(ctx context.Context, tokenHash string) (pgtype.UUID, error) {
@@ -27,50 +33,47 @@ func (q *Queries) ConsumeMagicLink(ctx context.Context, tokenHash string) (pgtyp
 	return user_id, err
 }
 
+const countRecentMagicLinks = `-- name: CountRecentMagicLinks :one
+SELECT count(*) FROM magic_links
+WHERE email = $1 AND created_at > NOW() - INTERVAL '15 minutes'
+`
+
+func (q *Queries) CountRecentMagicLinks(ctx context.Context, email string) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentMagicLinks, email)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createMagicLink = `-- name: CreateMagicLink :one
-INSERT INTO magic_links (user_id, token_hash, expires_at)
+INSERT INTO magic_links (email, token_hash, expires_at)
 VALUES ($1, $2, $3)
-RETURNING id, user_id, expires_at, created_at
+RETURNING id, email, expires_at, created_at
 `
 
 type CreateMagicLinkParams struct {
-	UserID    pgtype.UUID        `json:"user_id"`
+	Email     string             `json:"email"`
 	TokenHash string             `json:"token_hash"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 }
 
 type CreateMagicLinkRow struct {
 	ID        pgtype.UUID        `json:"id"`
-	UserID    pgtype.UUID        `json:"user_id"`
+	Email     string             `json:"email"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 func (q *Queries) CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error) {
-	row := q.db.QueryRow(ctx, createMagicLink, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, createMagicLink, arg.Email, arg.TokenHash, arg.ExpiresAt)
 	var i CreateMagicLinkRow
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
+		&i.Email,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const createOrGetUserByEmail = `-- name: CreateOrGetUserByEmail :one
-INSERT INTO users (email)
-VALUES ($1)
-ON CONFLICT (email) DO UPDATE
-SET email = EXCLUDED.email
-RETURNING id
-`
-
-func (q *Queries) CreateOrGetUserByEmail(ctx context.Context, email string) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, createOrGetUserByEmail, email)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
 }
 
 const createSession = `-- name: CreateSession :one
@@ -115,7 +118,17 @@ func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash string
 }
 
 const getUserBySessionTokenHash = `-- name: GetUserBySessionTokenHash :one
-SELECT users.id, users.email
+SELECT
+  users.id,
+  users.email,
+  users.role,
+  EXISTS (
+    SELECT 1 FROM memberships m
+    WHERE m.user_id = users.id
+      AND m.revoked_at IS NULL
+      AND m.starts_at <= NOW()
+      AND (m.ends_at IS NULL OR m.ends_at > NOW())
+  ) AS is_plus
 FROM sessions
 JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = $1
@@ -123,13 +136,20 @@ WHERE sessions.token_hash = $1
 `
 
 type GetUserBySessionTokenHashRow struct {
-	ID    pgtype.UUID `json:"id"`
-	Email string      `json:"email"`
+	ID     pgtype.UUID `json:"id"`
+	Email  string      `json:"email"`
+	Role   string      `json:"role"`
+	IsPlus bool        `json:"is_plus"`
 }
 
 func (q *Queries) GetUserBySessionTokenHash(ctx context.Context, tokenHash string) (GetUserBySessionTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, getUserBySessionTokenHash, tokenHash)
 	var i GetUserBySessionTokenHashRow
-	err := row.Scan(&i.ID, &i.Email)
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Role,
+		&i.IsPlus,
+	)
 	return i, err
 }

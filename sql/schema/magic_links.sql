@@ -1,10 +1,11 @@
 CREATE TABLE magic_links (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
-  user_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+  CONSTRAINT magic_links_email_lower_chk CHECK (email = lower(email))
 );
 
-CREATE INDEX idx_magic_links_user_id ON magic_links (user_id);
+CREATE INDEX idx_magic_links_email ON magic_links (email, created_at DESC);
