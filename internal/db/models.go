@@ -28,6 +28,17 @@ type Article struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
+type Comment struct {
+	ID        pgtype.UUID        `json:"id"`
+	ArticleID pgtype.UUID        `json:"article_id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	ParentID  pgtype.UUID        `json:"parent_id"`
+	Body      string             `json:"body"`
+	Status    string             `json:"status"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Job struct {
 	ID          pgtype.UUID        `json:"id"`
 	PlatformID  pgtype.UUID        `json:"platform_id"`
@@ -86,6 +97,18 @@ type Platform struct {
 type PlatformWorkType struct {
 	PlatformID   pgtype.UUID `json:"platform_id"`
 	WorkTypeCode string      `json:"work_type_code"`
+}
+
+type Review struct {
+	ID         pgtype.UUID        `json:"id"`
+	UserID     pgtype.UUID        `json:"user_id"`
+	ArticleID  pgtype.UUID        `json:"article_id"`
+	PlatformID pgtype.UUID        `json:"platform_id"`
+	Rating     int16              `json:"rating"`
+	Body       pgtype.Text        `json:"body"`
+	Status     string             `json:"status"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Session struct {

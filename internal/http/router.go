@@ -86,6 +86,40 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Get("/{slug}", jobs.getAdmin)
 	})
 
+	social := newSocialHandler(pool)
+	r.Route("/articles/{slug}", func(r chi.Router) {
+		r.Get("/reviews", social.listArticleReviews("blog"))
+		r.Get("/comments", social.listArticleComments("blog"))
+		r.Group(func(r chi.Router) {
+			r.Use(requireAuthenticatedUser(pool))
+			r.Put("/reviews", social.upsertArticleReview("blog"))
+			r.Delete("/reviews", social.deleteArticleReview("blog"))
+			r.Post("/comments", social.createArticleComment("blog"))
+			r.Patch("/comments/{commentID}", social.updateArticleComment("blog"))
+			r.Delete("/comments/{commentID}", social.deleteArticleComment("blog"))
+		})
+	})
+	r.Route("/academy/{slug}", func(r chi.Router) {
+		r.Get("/reviews", social.listArticleReviews("academy"))
+		r.Get("/comments", social.listArticleComments("academy"))
+		r.Group(func(r chi.Router) {
+			r.Use(requireAuthenticatedUser(pool))
+			r.Put("/reviews", social.upsertArticleReview("academy"))
+			r.Delete("/reviews", social.deleteArticleReview("academy"))
+			r.Post("/comments", social.createArticleComment("academy"))
+			r.Patch("/comments/{commentID}", social.updateArticleComment("academy"))
+			r.Delete("/comments/{commentID}", social.deleteArticleComment("academy"))
+		})
+	})
+	r.Route("/platforms/{slug}/reviews", func(r chi.Router) {
+		r.Get("/", social.listPlatformReviews)
+		r.Group(func(r chi.Router) {
+			r.Use(requireAuthenticatedUser(pool))
+			r.Put("/", social.upsertPlatformReview)
+			r.Delete("/", social.deletePlatformReview)
+		})
+	})
+
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
