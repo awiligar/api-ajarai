@@ -44,6 +44,9 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Use(requireAdmin(pool))
 		r.Get("/", platforms.listAdmin)
 		r.Get("/{slug}", platforms.getAdmin)
+		r.Post("/", platforms.create)
+		r.Patch("/{slug}", platforms.update)
+		r.Delete("/{slug}", platforms.delete)
 	})
 
 	jobs := newJobHandler(pool)
@@ -51,6 +54,9 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Use(requireAdmin(pool))
 		r.Get("/", jobs.listAdmin)
 		r.Get("/{slug}", jobs.getAdmin)
+		r.Post("/", jobs.create)
+		r.Patch("/{slug}", jobs.update)
+		r.Delete("/{slug}", jobs.delete)
 	})
 
 	social := newSocialHandler(pool)
