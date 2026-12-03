@@ -26,6 +26,24 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	workTypes := newWorkTypeHandler(pool)
 	r.Get("/work-types", workTypes.list)
 
+	articles := newArticleHandler(pool)
+	r.Route("/articles", func(r chi.Router) {
+		r.Get("/", articles.listPublic("blog"))
+		r.Get("/{slug}", articles.getPublic("blog"))
+	})
+	r.Route("/academy", func(r chi.Router) {
+		r.Get("/", articles.listPublic("academy"))
+		r.Get("/{slug}", articles.getPublic("academy"))
+	})
+	r.Route("/admin/articles", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", articles.listAdmin)
+		r.Get("/{kind}/{slug}", articles.getAdmin)
+		r.Post("/{kind}", articles.create)
+		r.Patch("/{kind}/{slug}", articles.update)
+		r.Delete("/{kind}/{slug}", articles.delete)
+	})
+
 	auth := newAuthHandler(pool, cfg, sender)
 	r.Route("/auth", func(r chi.Router) {
 		r.Post("/magic-link", auth.requestMagicLink)

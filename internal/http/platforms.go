@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -19,6 +20,8 @@ import (
 type platformHandler struct {
 	pool *pgxpool.Pool
 }
+
+type authenticatedUserIDKey struct{}
 
 type platformRequest struct {
 	Slug          string            `json:"slug"`
@@ -83,9 +86,15 @@ func requireAdmin(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 				return
 			}
 
-			next.ServeHTTP(w, r)
+			ctx := context.WithValue(r.Context(), authenticatedUserIDKey{}, user.ID)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+func authenticatedUserID(ctx context.Context) (pgtype.UUID, bool) {
+	userID, ok := ctx.Value(authenticatedUserIDKey{}).(pgtype.UUID)
+	return userID, ok && userID.Valid
 }
 
 func (h *platformHandler) listPublic(w http.ResponseWriter, r *http.Request) {

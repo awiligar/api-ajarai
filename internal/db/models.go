@@ -8,6 +8,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Article struct {
+	ID          pgtype.UUID        `json:"id"`
+	Kind        string             `json:"kind"`
+	Slug        string             `json:"slug"`
+	Title       []byte             `json:"title"`
+	Summary     []byte             `json:"summary"`
+	CoverUrl    pgtype.Text        `json:"cover_url"`
+	YoutubeID   pgtype.Text        `json:"youtube_id"`
+	BodyMd      []byte             `json:"body_md"`
+	Blocks      []byte             `json:"blocks"`
+	PlatformID  pgtype.UUID        `json:"platform_id"`
+	Status      string             `json:"status"`
+	IsFeatured  bool               `json:"is_featured"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	AuthorID    pgtype.UUID        `json:"author_id"`
+	Access      string             `json:"access"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Job struct {
 	ID          pgtype.UUID        `json:"id"`
 	PlatformID  pgtype.UUID        `json:"platform_id"`
