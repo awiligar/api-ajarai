@@ -18,7 +18,7 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
-	r.Use(cors(cfg.FrontendURL))
+	r.Use(cors(cfg.FrontendURL, cfg.FrontendDashboardURL))
 
 	health := newHealthHandler(pool)
 	r.Get("/healthz", health.ServeHTTP)
@@ -140,23 +140,27 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	return r
 }
 
-func cors(frontendURL string) func(http.Handler) http.Handler {
-	parsed, _ := url.Parse(frontendURL)
-	allowedOrigin := parsed.Scheme + "://" + parsed.Host
+func cors(frontendURLs ...string) func(http.Handler) http.Handler {
+	allowedOrigins := make(map[string]struct{}, len(frontendURLs))
+	for _, frontendURL := range frontendURLs {
+		parsed, _ := url.Parse(frontendURL)
+		allowedOrigins[parsed.Scheme+"://"+parsed.Host] = struct{}{}
+	}
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
 			w.Header().Add("Vary", "Origin")
-			if origin != "" && origin == allowedOrigin {
-				w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+			_, allowed := allowedOrigins[origin]
+			if origin != "" && allowed {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			}
 
 			if r.Method == http.MethodOptions {
-				if origin != allowedOrigin {
+				if !allowed {
 					http.Error(w, "origin not allowed", http.StatusForbidden)
 					return
 				}
