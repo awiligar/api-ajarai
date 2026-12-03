@@ -46,10 +46,16 @@ func newAuthHandler(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSende
 
 func (h *authHandler) requestMagicLink(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Email string `json:"email"`
+		Email  string `json:"email"`
+		Client string `json:"client"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	frontendURL, ok := h.frontendURL(request.Client)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "client must be site or dashboard")
 		return
 	}
 
@@ -97,7 +103,7 @@ func (h *authHandler) requestMagicLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	link, err := h.magicLinkURL(token)
+	link, err := magicLinkURL(token, frontendURL)
 	if err != nil {
 		log.Printf("build magic-link URL failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not process sign-in request")
@@ -229,8 +235,19 @@ func (h *authHandler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *authHandler) magicLinkURL(token string) (string, error) {
-	link, err := url.Parse(h.cfg.FrontendURL)
+func (h *authHandler) frontendURL(client string) (string, bool) {
+	switch client {
+	case "", "site":
+		return h.cfg.FrontendURL, true
+	case "dashboard":
+		return h.cfg.FrontendDashboardURL, true
+	default:
+		return "", false
+	}
+}
+
+func magicLinkURL(token, frontendURL string) (string, error) {
+	link, err := url.Parse(frontendURL)
 	if err != nil {
 		return "", err
 	}

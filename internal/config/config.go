@@ -17,6 +17,7 @@ type Config struct {
 	AWSAccessKeyID          string
 	AWSSecretAccessKey      string
 	FrontendURL             string
+	FrontendDashboardURL    string
 	CookieDomain            string
 	CookieSecure            bool
 	MidtransEnvironment     string
@@ -50,6 +51,7 @@ func Load() (Config, error) {
 		AWSAccessKeyID:          os.Getenv("AWS_ACCESS_KEY_ID"),
 		AWSSecretAccessKey:      os.Getenv("AWS_SECRET_ACCESS_KEY"),
 		FrontendURL:             os.Getenv("FRONTEND_URL"),
+		FrontendDashboardURL:    os.Getenv("FRONTEND_DASHBOARD_URL"),
 		CookieDomain:            os.Getenv("COOKIE_DOMAIN"),
 		CookieSecure:            cookieSecure,
 		MidtransEnvironment:     getenv("MIDTRANS_ENVIRONMENT", "sandbox"),
@@ -80,19 +82,33 @@ func Load() (Config, error) {
 	if cfg.FrontendURL == "" {
 		return Config{}, errors.New("FRONTEND_URL is not set")
 	}
+	if cfg.FrontendDashboardURL == "" {
+		return Config{}, errors.New("FRONTEND_DASHBOARD_URL is not set")
+	}
 	if cfg.MidtransEnvironment != "sandbox" && cfg.MidtransEnvironment != "production" {
 		return Config{}, errors.New("MIDTRANS_ENVIRONMENT must be sandbox or production")
 	}
 	if cfg.MidtransExpiryUnit != "minute" && cfg.MidtransExpiryUnit != "hour" && cfg.MidtransExpiryUnit != "day" {
 		return Config{}, errors.New("MIDTRANS_EXPIRY_UNIT must be minute, hour, or day")
 	}
-	frontendURL, err := url.Parse(cfg.FrontendURL)
-	if err != nil || frontendURL.Host == "" || (frontendURL.Scheme != "https" && frontendURL.Scheme != "http") {
-		return Config{}, errors.New("FRONTEND_URL must be an absolute HTTP or HTTPS URL")
+	cfg.FrontendURL, err = normalizeFrontendURL("FRONTEND_URL", cfg.FrontendURL)
+	if err != nil {
+		return Config{}, err
 	}
-	cfg.FrontendURL = strings.TrimRight(cfg.FrontendURL, "/")
+	cfg.FrontendDashboardURL, err = normalizeFrontendURL("FRONTEND_DASHBOARD_URL", cfg.FrontendDashboardURL)
+	if err != nil {
+		return Config{}, err
+	}
 
 	return cfg, nil
+}
+
+func normalizeFrontendURL(name, value string) (string, error) {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return "", fmt.Errorf("%s must be an absolute HTTP or HTTPS URL", name)
+	}
+	return strings.TrimRight(value, "/"), nil
 }
 
 func getenv(key, fallback string) string {
