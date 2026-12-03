@@ -17,6 +17,9 @@ type Querier interface {
 	CreateArticleComment(ctx context.Context, arg CreateArticleCommentParams) (Comment, error)
 	CreateJob(ctx context.Context, arg CreateJobParams) (Job, error)
 	CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error)
+	CreateMembershipFromOrder(ctx context.Context, id pgtype.UUID) error
+	CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error)
+	CreatePaymentEvent(ctx context.Context, arg CreatePaymentEventParams) error
 	CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error)
 	CreatePlatformWorkTypes(ctx context.Context, arg CreatePlatformWorkTypesParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
@@ -26,13 +29,18 @@ type Querier interface {
 	DeletePlatformReview(ctx context.Context, arg DeletePlatformReviewParams) (int64, error)
 	DeletePlatformWorkTypesNotIn(ctx context.Context, arg DeletePlatformWorkTypesNotInParams) error
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
+	GetActiveMembership(ctx context.Context, userID pgtype.UUID) (Membership, error)
+	GetActivePlanByCode(ctx context.Context, code string) (Plan, error)
 	GetActivePlatformBySlug(ctx context.Context, slug string) (Platform, error)
 	GetArticleByKindAndSlug(ctx context.Context, arg GetArticleByKindAndSlugParams) (Article, error)
 	GetArticleCommentParent(ctx context.Context, arg GetArticleCommentParentParams) (pgtype.UUID, error)
 	GetArticleForUpdate(ctx context.Context, arg GetArticleForUpdateParams) (Article, error)
 	GetArticleReviewSummary(ctx context.Context, articleID pgtype.UUID) (GetArticleReviewSummaryRow, error)
+	GetCheckoutUser(ctx context.Context, id pgtype.UUID) (GetCheckoutUserRow, error)
 	GetJobBySlug(ctx context.Context, slug string) (Job, error)
 	GetJobForUpdate(ctx context.Context, slug string) (Job, error)
+	GetOrderByProviderRef(ctx context.Context, providerRef pgtype.Text) (GetOrderByProviderRefRow, error)
+	GetOrderForUser(ctx context.Context, arg GetOrderForUserParams) (GetOrderForUserRow, error)
 	GetPlatformBySlug(ctx context.Context, slug string) (Platform, error)
 	GetPlatformForUpdate(ctx context.Context, slug string) (Platform, error)
 	GetPlatformReviewSummary(ctx context.Context, platformID pgtype.UUID) (GetPlatformReviewSummaryRow, error)
@@ -42,6 +50,7 @@ type Querier interface {
 	GetWorkTypesByCodes(ctx context.Context, codes []string) ([]string, error)
 	HideArticle(ctx context.Context, arg HideArticleParams) (int64, error)
 	HidePlatform(ctx context.Context, slug string) (int64, error)
+	ListActivePlans(ctx context.Context) ([]Plan, error)
 	ListActivePlatforms(ctx context.Context) ([]Platform, error)
 	ListArticleComments(ctx context.Context, articleID pgtype.UUID) ([]ListArticleCommentsRow, error)
 	ListArticleReviews(ctx context.Context, articleID pgtype.UUID) ([]ListArticleReviewsRow, error)
@@ -55,11 +64,14 @@ type Querier interface {
 	ListPublicJobs(ctx context.Context) ([]Job, error)
 	ListWorkTypes(ctx context.Context) ([]WorkType, error)
 	PlatformSupportsWorkType(ctx context.Context, arg PlatformSupportsWorkTypeParams) (bool, error)
+	RevokeMembershipByOrder(ctx context.Context, orderID pgtype.UUID) error
 	SetArticleCommentStatus(ctx context.Context, arg SetArticleCommentStatusParams) (int64, error)
+	SetOrderProviderRef(ctx context.Context, arg SetOrderProviderRefParams) error
 	SetReviewStatus(ctx context.Context, arg SetReviewStatusParams) (int64, error)
 	UpdateArticle(ctx context.Context, arg UpdateArticleParams) (Article, error)
 	UpdateArticleComment(ctx context.Context, arg UpdateArticleCommentParams) (Comment, error)
 	UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error)
+	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (int64, error)
 	UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) (Platform, error)
 	UpsertArticleReview(ctx context.Context, arg UpsertArticleReviewParams) (UpsertArticleReviewRow, error)
 	UpsertPlatformReview(ctx context.Context, arg UpsertPlatformReviewParams) (UpsertPlatformReviewRow, error)
