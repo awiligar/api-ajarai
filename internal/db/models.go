@@ -77,6 +77,38 @@ type Membership struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type Order struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	PlanID      pgtype.UUID        `json:"plan_id"`
+	AmountIdr   int32              `json:"amount_idr"`
+	Status      string             `json:"status"`
+	Provider    string             `json:"provider"`
+	ProviderRef pgtype.Text        `json:"provider_ref"`
+	PaidAt      pgtype.Timestamptz `json:"paid_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type PaymentEvent struct {
+	ID         pgtype.UUID        `json:"id"`
+	Provider   string             `json:"provider"`
+	EventID    string             `json:"event_id"`
+	OrderID    pgtype.UUID        `json:"order_id"`
+	Payload    []byte             `json:"payload"`
+	ReceivedAt pgtype.Timestamptz `json:"received_at"`
+}
+
+type Plan struct {
+	ID           pgtype.UUID        `json:"id"`
+	Code         string             `json:"code"`
+	Name         []byte             `json:"name"`
+	PriceIdr     int32              `json:"price_idr"`
+	DurationDays pgtype.Int4        `json:"duration_days"`
+	IsActive     bool               `json:"is_active"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type Platform struct {
 	ID            pgtype.UUID        `json:"id"`
 	Slug          string             `json:"slug"`

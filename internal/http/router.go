@@ -52,6 +52,19 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Post("/logout", auth.logout)
 	})
 
+	plus := newPlusHandler(pool, cfg)
+	r.Get("/plans", plus.listPlans)
+	r.Route("/plus", func(r chi.Router) {
+		r.Group(func(r chi.Router) {
+			r.Use(requireAuthenticatedUser(pool))
+			r.Post("/checkout", plus.checkout)
+			r.Get("/membership", plus.membership)
+			r.Get("/orders/{orderID}", plus.order)
+		})
+		r.Post("/webhook", plus.webhook)
+	})
+	r.Post("/payments/midtrans/notification", plus.webhook)
+
 	platforms := newPlatformHandler(pool)
 	r.Route("/platforms", func(r chi.Router) {
 		r.Get("/", platforms.listPublic)
