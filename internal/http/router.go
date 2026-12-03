@@ -23,6 +23,9 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	health := newHealthHandler(pool)
 	r.Get("/healthz", health.ServeHTTP)
 
+	workTypes := newWorkTypeHandler(pool)
+	r.Get("/work-types", workTypes.list)
+
 	auth := newAuthHandler(pool, cfg, sender)
 	r.Route("/auth", func(r chi.Router) {
 		r.Post("/magic-link", auth.requestMagicLink)
@@ -33,14 +36,36 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 
 	platforms := newPlatformHandler(pool)
 	r.Route("/platforms", func(r chi.Router) {
+		r.Get("/", platforms.listPublic)
+		r.Get("/{slug}", platforms.getPublic)
 		r.Group(func(r chi.Router) {
 			r.Use(requireAdmin(pool))
-			r.Get("/", platforms.list)
 			r.Post("/", platforms.create)
-			r.Get("/{slug}", platforms.get)
 			r.Patch("/{slug}", platforms.update)
 			r.Delete("/{slug}", platforms.delete)
 		})
+	})
+	r.Route("/admin/platforms", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", platforms.listAdmin)
+		r.Get("/{slug}", platforms.getAdmin)
+	})
+
+	jobs := newJobHandler(pool)
+	r.Route("/jobs", func(r chi.Router) {
+		r.Get("/", jobs.listPublic)
+		r.Get("/{slug}", jobs.getPublic)
+		r.Group(func(r chi.Router) {
+			r.Use(requireAdmin(pool))
+			r.Post("/", jobs.create)
+			r.Patch("/{slug}", jobs.update)
+			r.Delete("/{slug}", jobs.delete)
+		})
+	})
+	r.Route("/admin/jobs", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", jobs.listAdmin)
+		r.Get("/{slug}", jobs.getAdmin)
 	})
 
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {

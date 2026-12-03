@@ -13,16 +13,32 @@ import (
 type Querier interface {
 	ConsumeMagicLink(ctx context.Context, tokenHash string) (pgtype.UUID, error)
 	CountRecentMagicLinks(ctx context.Context, email string) (int64, error)
+	CreateJob(ctx context.Context, arg CreateJobParams) (Job, error)
 	CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error)
 	CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error)
+	CreatePlatformWorkTypes(ctx context.Context, arg CreatePlatformWorkTypesParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
-	DeletePlatform(ctx context.Context, slug string) error
+	DeleteJob(ctx context.Context, slug string) error
+	DeletePlatformWorkTypesNotIn(ctx context.Context, arg DeletePlatformWorkTypesNotInParams) error
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
 	GetActivePlatformBySlug(ctx context.Context, slug string) (Platform, error)
+	GetJobBySlug(ctx context.Context, slug string) (Job, error)
+	GetJobForUpdate(ctx context.Context, slug string) (Job, error)
 	GetPlatformBySlug(ctx context.Context, slug string) (Platform, error)
+	GetPlatformForUpdate(ctx context.Context, slug string) (Platform, error)
+	GetPublicJobBySlug(ctx context.Context, slug string) (Job, error)
 	GetUserBySessionTokenHash(ctx context.Context, tokenHash string) (GetUserBySessionTokenHashRow, error)
+	GetWorkTypesByCodes(ctx context.Context, codes []string) ([]string, error)
+	HidePlatform(ctx context.Context, slug string) (int64, error)
 	ListActivePlatforms(ctx context.Context) ([]Platform, error)
+	ListJobs(ctx context.Context) ([]Job, error)
+	ListPlatformWorkTypesByPlatformID(ctx context.Context, platformID pgtype.UUID) ([]string, error)
+	ListPlatformWorkTypesByPlatformIDs(ctx context.Context, platformIds []pgtype.UUID) ([]PlatformWorkType, error)
 	ListPlatforms(ctx context.Context) ([]Platform, error)
+	ListPublicJobs(ctx context.Context) ([]Job, error)
+	ListWorkTypes(ctx context.Context) ([]WorkType, error)
+	PlatformSupportsWorkType(ctx context.Context, arg PlatformSupportsWorkTypeParams) (bool, error)
+	UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error)
 	UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) (Platform, error)
 }
 
