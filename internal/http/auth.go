@@ -207,10 +207,11 @@ func (h *authHandler) currentUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{
-		"id":    user.ID.String(),
-		"email": user.Email,
-		"role":  user.Role,
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":      user.ID.String(),
+		"email":   user.Email,
+		"role":    user.Role,
+		"is_plus": user.IsPlus,
 	})
 }
 

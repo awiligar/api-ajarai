@@ -1,0 +1,512 @@
+package http
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/awiligar/api-ajarai/internal/db"
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type articleHandler struct {
+	pool *pgxpool.Pool
+}
+
+type articleRequest struct {
+	Slug        string            `json:"slug"`
+	Title       map[string]string `json:"title"`
+	Summary     map[string]string `json:"summary"`
+	CoverURL    *string           `json:"cover_url"`
+	YoutubeID   *string           `json:"youtube_id"`
+	BodyMD      map[string]string `json:"body_md"`
+	Blocks      []map[string]any  `json:"blocks"`
+	PlatformID  *string           `json:"platform_id"`
+	Status      string            `json:"status"`
+	IsFeatured  bool              `json:"is_featured"`
+	PublishedAt *time.Time        `json:"published_at"`
+	Access      string            `json:"access"`
+}
+
+type articleResponse struct {
+	ID               string            `json:"id"`
+	Kind             string            `json:"kind"`
+	Slug             string            `json:"slug"`
+	Title            map[string]string `json:"title"`
+	Summary          map[string]string `json:"summary"`
+	CoverURL         *string           `json:"cover_url"`
+	YoutubeID        *string           `json:"youtube_id"`
+	BodyMD           map[string]string `json:"body_md,omitempty"`
+	Blocks           []map[string]any  `json:"blocks,omitempty"`
+	PlatformID       *string           `json:"platform_id"`
+	Status           string            `json:"status"`
+	IsFeatured       bool              `json:"is_featured"`
+	PublishedAt      *string           `json:"published_at"`
+	AuthorID         *string           `json:"author_id"`
+	Access           string            `json:"access"`
+	CreatedAt        string            `json:"created_at"`
+	UpdatedAt        string            `json:"updated_at"`
+	ContentTruncated bool              `json:"content_truncated"`
+}
+
+const (
+	articleBodyPreviewRunes  = 2000
+	academyBlockPreviewCount = 4
+)
+
+func newArticleHandler(pool *pgxpool.Pool) *articleHandler {
+	return &articleHandler{pool: pool}
+}
+
+func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		articles, err := db.New(h.pool).ListPublicArticles(r.Context(), kind)
+		if err != nil {
+			log.Printf("list public articles failed: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not list articles")
+			return
+		}
+		isPlus := false
+		for _, article := range articles {
+			if article.Access == "plus" {
+				isPlus, err = h.currentUserPlusStatus(r)
+				if err != nil {
+					log.Printf("get current user membership failed: %v", err)
+					writeError(w, http.StatusInternalServerError, "could not list articles")
+					return
+				}
+				break
+			}
+		}
+
+		response := make([]articleResponse, 0, len(articles))
+		for _, article := range articles {
+			response = append(response, toPublicArticleResponse(article, isPlus))
+		}
+		writeJSON(w, http.StatusOK, response)
+	}
+}
+
+func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		article, err := db.New(h.pool).GetPublicArticleByKindAndSlug(r.Context(), db.GetPublicArticleByKindAndSlugParams{
+			Kind: kind,
+			Slug: chi.URLParam(r, "slug"),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "article not found")
+			return
+		}
+		if err != nil {
+			log.Printf("get public article failed: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not get article")
+			return
+		}
+		isPlus := false
+		if article.Access == "plus" {
+			isPlus, err = h.currentUserPlusStatus(r)
+			if err != nil {
+				log.Printf("get current user membership failed: %v", err)
+				writeError(w, http.StatusInternalServerError, "could not get article")
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, toPublicArticleResponse(article, isPlus))
+	}
+}
+
+func (h *articleHandler) listAdmin(w http.ResponseWriter, r *http.Request) {
+	kind := chi.URLParam(r, "kind")
+	if kind == "" {
+		kind = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	}
+	if kind != "" && kind != "blog" && kind != "academy" {
+		writeError(w, http.StatusBadRequest, "kind must be blog or academy")
+		return
+	}
+	articles, err := db.New(h.pool).ListArticles(r.Context(), kind)
+	if err != nil {
+		log.Printf("list admin articles failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not list articles")
+		return
+	}
+	h.writeList(w, articles)
+}
+
+func (h *articleHandler) getAdmin(w http.ResponseWriter, r *http.Request) {
+	kind := chi.URLParam(r, "kind")
+	article, err := db.New(h.pool).GetArticleByKindAndSlug(r.Context(), db.GetArticleByKindAndSlugParams{
+		Kind: kind,
+		Slug: chi.URLParam(r, "slug"),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "article not found")
+		return
+	}
+	if err != nil {
+		log.Printf("get admin article failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not get article")
+		return
+	}
+	writeJSON(w, http.StatusOK, toArticleResponse(article))
+}
+
+func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
+	var request articleRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	kind := chi.URLParam(r, "kind")
+	params, ok := validateArticleRequest(w, kind, request)
+	if !ok {
+		return
+	}
+
+	authorID, ok := authenticatedUserID(r.Context())
+	if !ok {
+		log.Printf("admin identity missing from article creation context")
+		writeError(w, http.StatusInternalServerError, "could not create article")
+		return
+	}
+	params.AuthorID = authorID
+
+	article, err := db.New(h.pool).CreateArticle(r.Context(), params)
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "article slug already exists")
+		return
+	}
+	if isForeignKeyViolation(err) {
+		writeError(w, http.StatusBadRequest, "platform_id is invalid")
+		return
+	}
+	if err != nil {
+		log.Printf("create article failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not create article")
+		return
+	}
+	writeJSON(w, http.StatusCreated, toArticleResponse(article))
+}
+
+func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
+	kind := chi.URLParam(r, "kind")
+	oldSlug := chi.URLParam(r, "slug")
+	patch, ok := decodePatch(w, r, 1<<20,
+		map[string]struct{}{
+			"slug": {}, "title": {}, "summary": {}, "cover_url": {}, "youtube_id": {},
+			"body_md": {}, "blocks": {}, "platform_id": {}, "status": {},
+			"is_featured": {}, "published_at": {}, "access": {},
+		},
+		map[string]struct{}{
+			"cover_url": {}, "youtube_id": {}, "platform_id": {}, "published_at": {},
+		},
+	)
+	if !ok {
+		return
+	}
+
+	tx, err := h.pool.Begin(r.Context())
+	if err != nil {
+		log.Printf("begin article update failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update article")
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	queries := db.New(tx)
+	current, err := queries.GetArticleForUpdate(r.Context(), db.GetArticleForUpdateParams{Kind: kind, Slug: oldSlug})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "article not found")
+		return
+	}
+	if err != nil {
+		log.Printf("get article before update failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update article")
+		return
+	}
+	request, err := articleToRequest(current)
+	if err != nil {
+		log.Printf("decode article before update failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update article")
+		return
+	}
+	merged, err := mergePatch(request, patch)
+	if err != nil {
+		log.Printf("merge article patch failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update article")
+		return
+	}
+	if err := json.Unmarshal(merged, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	params, ok := validateArticleRequest(w, kind, request)
+	if !ok {
+		return
+	}
+	article, err := queries.UpdateArticle(r.Context(), db.UpdateArticleParams{
+		Kind:        kind,
+		Slug:        oldSlug,
+		Slug_2:      params.Slug,
+		Title:       params.Title,
+		Summary:     params.Summary,
+		CoverUrl:    params.CoverUrl,
+		YoutubeID:   params.YoutubeID,
+		BodyMd:      params.BodyMd,
+		Blocks:      params.Blocks,
+		PlatformID:  params.PlatformID,
+		Status:      params.Status,
+		IsFeatured:  params.IsFeatured,
+		PublishedAt: params.PublishedAt,
+		Access:      params.Access,
+	})
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "article slug already exists")
+		return
+	}
+	if isForeignKeyViolation(err) {
+		writeError(w, http.StatusBadRequest, "platform_id is invalid")
+		return
+	}
+	if err != nil {
+		log.Printf("update article failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update article")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		log.Printf("commit article update failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update article")
+		return
+	}
+	writeJSON(w, http.StatusOK, toArticleResponse(article))
+}
+
+func (h *articleHandler) delete(w http.ResponseWriter, r *http.Request) {
+	kind := chi.URLParam(r, "kind")
+	slug := chi.URLParam(r, "slug")
+	rows, err := db.New(h.pool).HideArticle(r.Context(), db.HideArticleParams{Kind: kind, Slug: slug})
+	if err != nil {
+		log.Printf("hide article failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not delete article")
+		return
+	}
+	if rows == 0 {
+		writeError(w, http.StatusNotFound, "article not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *articleHandler) writeList(w http.ResponseWriter, articles []db.Article) {
+	response := make([]articleResponse, 0, len(articles))
+	for _, article := range articles {
+		response = append(response, toArticleResponse(article))
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *articleHandler) currentUserPlusStatus(r *http.Request) (bool, error) {
+	sessionToken, _ := sessionTokenFromRequest(r)
+	if !validToken(sessionToken) {
+		return false, nil
+	}
+	user, err := db.New(h.pool).GetUserBySessionTokenHash(r.Context(), hashToken(sessionToken))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return user.IsPlus, nil
+}
+
+func validateArticleRequest(w http.ResponseWriter, kind string, request articleRequest) (db.CreateArticleParams, bool) {
+	if kind != "blog" && kind != "academy" {
+		writeError(w, http.StatusBadRequest, "kind must be blog or academy")
+		return db.CreateArticleParams{}, false
+	}
+	request.Slug = strings.ToLower(strings.TrimSpace(request.Slug))
+	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
+	request.Access = strings.ToLower(strings.TrimSpace(request.Access))
+	if request.Status == "" {
+		request.Status = "draft"
+	}
+	if request.Access == "" {
+		request.Access = "free"
+	}
+	if !slugPattern.MatchString(request.Slug) {
+		writeError(w, http.StatusBadRequest, "invalid slug")
+		return db.CreateArticleParams{}, false
+	}
+	if !validI18n(request.Title) {
+		writeError(w, http.StatusBadRequest, "title must contain id and en")
+		return db.CreateArticleParams{}, false
+	}
+	if !validI18n(request.Summary) {
+		writeError(w, http.StatusBadRequest, "summary must contain id and en")
+		return db.CreateArticleParams{}, false
+	}
+	if request.Status != "draft" && request.Status != "published" && request.Status != "hidden" {
+		writeError(w, http.StatusBadRequest, "status must be draft, published, or hidden")
+		return db.CreateArticleParams{}, false
+	}
+	if request.Access != "free" && request.Access != "plus" {
+		writeError(w, http.StatusBadRequest, "access must be free or plus")
+		return db.CreateArticleParams{}, false
+	}
+
+	var bodyMD []byte
+	var blocks []byte
+	if kind == "blog" {
+		if !validI18n(request.BodyMD) {
+			writeError(w, http.StatusBadRequest, "body_md must contain id and en")
+			return db.CreateArticleParams{}, false
+		}
+		bodyMD, _ = json.Marshal(request.BodyMD)
+	} else {
+		if len(request.Blocks) == 0 {
+			writeError(w, http.StatusBadRequest, "blocks must contain at least one block")
+			return db.CreateArticleParams{}, false
+		}
+		blocks, _ = json.Marshal(request.Blocks)
+	}
+
+	title, _ := json.Marshal(request.Title)
+	summary, _ := json.Marshal(request.Summary)
+	coverURL := textValue(request.CoverURL)
+	youtubeID := textValue(request.YoutubeID)
+
+	var platformID pgtype.UUID
+	if request.PlatformID != nil {
+		if err := platformID.Scan(strings.TrimSpace(*request.PlatformID)); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid platform_id")
+			return db.CreateArticleParams{}, false
+		}
+	}
+
+	publishedAt := pgtype.Timestamptz{}
+	if request.PublishedAt != nil {
+		publishedAt = pgtype.Timestamptz{Time: *request.PublishedAt, Valid: true}
+	} else if request.Status == "published" {
+		publishedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	}
+
+	return db.CreateArticleParams{
+		Kind: kind, Slug: request.Slug, Title: title, Summary: summary,
+		CoverUrl: coverURL, YoutubeID: youtubeID, BodyMd: bodyMD, Blocks: blocks,
+		PlatformID: platformID, Status: request.Status, IsFeatured: request.IsFeatured,
+		PublishedAt: publishedAt, Access: request.Access,
+	}, true
+}
+
+func articleToRequest(article db.Article) (articleRequest, error) {
+	request := articleRequest{
+		Slug:       article.Slug,
+		Status:     article.Status,
+		IsFeatured: article.IsFeatured,
+		Access:     article.Access,
+	}
+	if err := json.Unmarshal(article.Title, &request.Title); err != nil {
+		return articleRequest{}, err
+	}
+	if err := json.Unmarshal(article.Summary, &request.Summary); err != nil {
+		return articleRequest{}, err
+	}
+	if article.CoverUrl.Valid {
+		request.CoverURL = &article.CoverUrl.String
+	}
+	if article.YoutubeID.Valid {
+		request.YoutubeID = &article.YoutubeID.String
+	}
+	if article.PlatformID.Valid {
+		value := article.PlatformID.String()
+		request.PlatformID = &value
+	}
+	if article.PublishedAt.Valid {
+		value := article.PublishedAt.Time
+		request.PublishedAt = &value
+	}
+	if len(article.BodyMd) > 0 {
+		if err := json.Unmarshal(article.BodyMd, &request.BodyMD); err != nil {
+			return articleRequest{}, err
+		}
+	}
+	if len(article.Blocks) > 0 {
+		if err := json.Unmarshal(article.Blocks, &request.Blocks); err != nil {
+			return articleRequest{}, err
+		}
+	}
+	return request, nil
+}
+
+func toArticleResponse(article db.Article) articleResponse {
+	response := articleResponse{
+		ID:         article.ID.String(),
+		Kind:       article.Kind,
+		Slug:       article.Slug,
+		Status:     article.Status,
+		IsFeatured: article.IsFeatured,
+		Access:     article.Access,
+	}
+	_ = json.Unmarshal(article.Title, &response.Title)
+	_ = json.Unmarshal(article.Summary, &response.Summary)
+	if article.CoverUrl.Valid {
+		response.CoverURL = &article.CoverUrl.String
+	}
+	if article.YoutubeID.Valid {
+		response.YoutubeID = &article.YoutubeID.String
+	}
+	if len(article.BodyMd) > 0 {
+		_ = json.Unmarshal(article.BodyMd, &response.BodyMD)
+	}
+	if len(article.Blocks) > 0 {
+		_ = json.Unmarshal(article.Blocks, &response.Blocks)
+	}
+	if article.PlatformID.Valid {
+		value := article.PlatformID.String()
+		response.PlatformID = &value
+	}
+	if article.PublishedAt.Valid {
+		value := article.PublishedAt.Time.UTC().Format(time.RFC3339)
+		response.PublishedAt = &value
+	}
+	if article.AuthorID.Valid {
+		value := article.AuthorID.String()
+		response.AuthorID = &value
+	}
+	if article.CreatedAt.Valid {
+		response.CreatedAt = article.CreatedAt.Time.UTC().Format(time.RFC3339)
+	}
+	if article.UpdatedAt.Valid {
+		response.UpdatedAt = article.UpdatedAt.Time.UTC().Format(time.RFC3339)
+	}
+	return response
+}
+
+func toPublicArticleResponse(article db.Article, isPlus bool) articleResponse {
+	response := toArticleResponse(article)
+	if article.Access != "plus" || isPlus {
+		return response
+	}
+
+	if response.BodyMD != nil {
+		for locale, body := range response.BodyMD {
+			if utf8.RuneCountInString(body) > articleBodyPreviewRunes {
+				response.BodyMD[locale] = string([]rune(body)[:articleBodyPreviewRunes])
+				response.ContentTruncated = true
+			}
+		}
+	}
+	if len(response.Blocks) > academyBlockPreviewCount {
+		response.Blocks = append([]map[string]any(nil), response.Blocks[:academyBlockPreviewCount]...)
+		response.ContentTruncated = true
+	}
+	return response
+}
