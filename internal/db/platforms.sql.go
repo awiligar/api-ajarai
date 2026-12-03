@@ -14,12 +14,12 @@ import (
 const createPlatform = `-- name: CreatePlatform :one
 INSERT INTO platforms (
   slug, name, logo_url, website_url, referral_url, tagline, description,
-  work_types, available_in_id, status, is_featured, sort_order
+  available_in_id, status, is_featured, sort_order
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 )
 RETURNING id, slug, name, logo_url, website_url, referral_url, tagline, description,
-          work_types, available_in_id, status, is_featured, sort_order, created_at, updated_at
+          available_in_id, status, is_featured, sort_order, created_at, updated_at
 `
 
 type CreatePlatformParams struct {
@@ -30,7 +30,6 @@ type CreatePlatformParams struct {
 	ReferralUrl   pgtype.Text `json:"referral_url"`
 	Tagline       []byte      `json:"tagline"`
 	Description   []byte      `json:"description"`
-	WorkTypes     []string    `json:"work_types"`
 	AvailableInID pgtype.Bool `json:"available_in_id"`
 	Status        string      `json:"status"`
 	IsFeatured    bool        `json:"is_featured"`
@@ -46,7 +45,6 @@ func (q *Queries) CreatePlatform(ctx context.Context, arg CreatePlatformParams) 
 		arg.ReferralUrl,
 		arg.Tagline,
 		arg.Description,
-		arg.WorkTypes,
 		arg.AvailableInID,
 		arg.Status,
 		arg.IsFeatured,
@@ -62,7 +60,6 @@ func (q *Queries) CreatePlatform(ctx context.Context, arg CreatePlatformParams) 
 		&i.ReferralUrl,
 		&i.Tagline,
 		&i.Description,
-		&i.WorkTypes,
 		&i.AvailableInID,
 		&i.Status,
 		&i.IsFeatured,
@@ -73,19 +70,41 @@ func (q *Queries) CreatePlatform(ctx context.Context, arg CreatePlatformParams) 
 	return i, err
 }
 
-const deletePlatform = `-- name: DeletePlatform :exec
-DELETE FROM platforms
-WHERE slug = $1
+const createPlatformWorkTypes = `-- name: CreatePlatformWorkTypes :exec
+INSERT INTO platform_work_types (platform_id, work_type_code)
+SELECT $1, unnest($2::text[])
+ON CONFLICT DO NOTHING
 `
 
-func (q *Queries) DeletePlatform(ctx context.Context, slug string) error {
-	_, err := q.db.Exec(ctx, deletePlatform, slug)
+type CreatePlatformWorkTypesParams struct {
+	PlatformID    pgtype.UUID `json:"platform_id"`
+	WorkTypeCodes []string    `json:"work_type_codes"`
+}
+
+func (q *Queries) CreatePlatformWorkTypes(ctx context.Context, arg CreatePlatformWorkTypesParams) error {
+	_, err := q.db.Exec(ctx, createPlatformWorkTypes, arg.PlatformID, arg.WorkTypeCodes)
+	return err
+}
+
+const deletePlatformWorkTypesNotIn = `-- name: DeletePlatformWorkTypesNotIn :exec
+DELETE FROM platform_work_types
+WHERE platform_id = $1
+  AND NOT (work_type_code = ANY($2::text[]))
+`
+
+type DeletePlatformWorkTypesNotInParams struct {
+	PlatformID    pgtype.UUID `json:"platform_id"`
+	WorkTypeCodes []string    `json:"work_type_codes"`
+}
+
+func (q *Queries) DeletePlatformWorkTypesNotIn(ctx context.Context, arg DeletePlatformWorkTypesNotInParams) error {
+	_, err := q.db.Exec(ctx, deletePlatformWorkTypesNotIn, arg.PlatformID, arg.WorkTypeCodes)
 	return err
 }
 
 const getActivePlatformBySlug = `-- name: GetActivePlatformBySlug :one
 SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       work_types, available_in_id, status, is_featured, sort_order, created_at, updated_at
+       available_in_id, status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE slug = $1 AND status = 'active'
 `
@@ -102,7 +121,6 @@ func (q *Queries) GetActivePlatformBySlug(ctx context.Context, slug string) (Pla
 		&i.ReferralUrl,
 		&i.Tagline,
 		&i.Description,
-		&i.WorkTypes,
 		&i.AvailableInID,
 		&i.Status,
 		&i.IsFeatured,
@@ -115,7 +133,7 @@ func (q *Queries) GetActivePlatformBySlug(ctx context.Context, slug string) (Pla
 
 const getPlatformBySlug = `-- name: GetPlatformBySlug :one
 SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       work_types, available_in_id, status, is_featured, sort_order, created_at, updated_at
+       available_in_id, status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE slug = $1
 `
@@ -132,7 +150,6 @@ func (q *Queries) GetPlatformBySlug(ctx context.Context, slug string) (Platform,
 		&i.ReferralUrl,
 		&i.Tagline,
 		&i.Description,
-		&i.WorkTypes,
 		&i.AvailableInID,
 		&i.Status,
 		&i.IsFeatured,
@@ -143,9 +160,54 @@ func (q *Queries) GetPlatformBySlug(ctx context.Context, slug string) (Platform,
 	return i, err
 }
 
+const getPlatformForUpdate = `-- name: GetPlatformForUpdate :one
+SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
+       available_in_id, status, is_featured, sort_order, created_at, updated_at
+FROM platforms
+WHERE slug = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetPlatformForUpdate(ctx context.Context, slug string) (Platform, error) {
+	row := q.db.QueryRow(ctx, getPlatformForUpdate, slug)
+	var i Platform
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.LogoUrl,
+		&i.WebsiteUrl,
+		&i.ReferralUrl,
+		&i.Tagline,
+		&i.Description,
+		&i.AvailableInID,
+		&i.Status,
+		&i.IsFeatured,
+		&i.SortOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const hidePlatform = `-- name: HidePlatform :execrows
+UPDATE platforms
+SET status = 'hidden',
+    updated_at = NOW()
+WHERE slug = $1
+`
+
+func (q *Queries) HidePlatform(ctx context.Context, slug string) (int64, error) {
+	result, err := q.db.Exec(ctx, hidePlatform, slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listActivePlatforms = `-- name: ListActivePlatforms :many
 SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       work_types, available_in_id, status, is_featured, sort_order, created_at, updated_at
+       available_in_id, status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE status = 'active'
 ORDER BY is_featured DESC, sort_order ASC, name ASC
@@ -169,7 +231,6 @@ func (q *Queries) ListActivePlatforms(ctx context.Context) ([]Platform, error) {
 			&i.ReferralUrl,
 			&i.Tagline,
 			&i.Description,
-			&i.WorkTypes,
 			&i.AvailableInID,
 			&i.Status,
 			&i.IsFeatured,
@@ -187,9 +248,65 @@ func (q *Queries) ListActivePlatforms(ctx context.Context) ([]Platform, error) {
 	return items, nil
 }
 
+const listPlatformWorkTypesByPlatformID = `-- name: ListPlatformWorkTypesByPlatformID :many
+SELECT platform_work_types.work_type_code
+FROM platform_work_types
+JOIN work_types ON work_types.code = platform_work_types.work_type_code
+WHERE platform_work_types.platform_id = $1
+ORDER BY work_types.sort_order, platform_work_types.work_type_code
+`
+
+func (q *Queries) ListPlatformWorkTypesByPlatformID(ctx context.Context, platformID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPlatformWorkTypesByPlatformID, platformID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var work_type_code string
+		if err := rows.Scan(&work_type_code); err != nil {
+			return nil, err
+		}
+		items = append(items, work_type_code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlatformWorkTypesByPlatformIDs = `-- name: ListPlatformWorkTypesByPlatformIDs :many
+SELECT platform_work_types.platform_id, platform_work_types.work_type_code
+FROM platform_work_types
+JOIN work_types ON work_types.code = platform_work_types.work_type_code
+WHERE platform_work_types.platform_id = ANY($1::uuid[])
+ORDER BY platform_work_types.platform_id, work_types.sort_order, platform_work_types.work_type_code
+`
+
+func (q *Queries) ListPlatformWorkTypesByPlatformIDs(ctx context.Context, platformIds []pgtype.UUID) ([]PlatformWorkType, error) {
+	rows, err := q.db.Query(ctx, listPlatformWorkTypesByPlatformIDs, platformIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformWorkType{}
+	for rows.Next() {
+		var i PlatformWorkType
+		if err := rows.Scan(&i.PlatformID, &i.WorkTypeCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlatforms = `-- name: ListPlatforms :many
 SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       work_types, available_in_id, status, is_featured, sort_order, created_at, updated_at
+       available_in_id, status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 ORDER BY sort_order ASC, name ASC
 `
@@ -212,7 +329,6 @@ func (q *Queries) ListPlatforms(ctx context.Context) ([]Platform, error) {
 			&i.ReferralUrl,
 			&i.Tagline,
 			&i.Description,
-			&i.WorkTypes,
 			&i.AvailableInID,
 			&i.Status,
 			&i.IsFeatured,
@@ -239,15 +355,14 @@ SET slug = $2,
     referral_url = $6,
     tagline = $7,
     description = $8,
-    work_types = $9,
-    available_in_id = $10,
-    status = $11,
-    is_featured = $12,
-    sort_order = $13,
+    available_in_id = $9,
+    status = $10,
+    is_featured = $11,
+    sort_order = $12,
     updated_at = NOW()
 WHERE slug = $1
 RETURNING id, slug, name, logo_url, website_url, referral_url, tagline, description,
-          work_types, available_in_id, status, is_featured, sort_order, created_at, updated_at
+          available_in_id, status, is_featured, sort_order, created_at, updated_at
 `
 
 type UpdatePlatformParams struct {
@@ -259,7 +374,6 @@ type UpdatePlatformParams struct {
 	ReferralUrl   pgtype.Text `json:"referral_url"`
 	Tagline       []byte      `json:"tagline"`
 	Description   []byte      `json:"description"`
-	WorkTypes     []string    `json:"work_types"`
 	AvailableInID pgtype.Bool `json:"available_in_id"`
 	Status        string      `json:"status"`
 	IsFeatured    bool        `json:"is_featured"`
@@ -276,7 +390,6 @@ func (q *Queries) UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) 
 		arg.ReferralUrl,
 		arg.Tagline,
 		arg.Description,
-		arg.WorkTypes,
 		arg.AvailableInID,
 		arg.Status,
 		arg.IsFeatured,
@@ -292,7 +405,6 @@ func (q *Queries) UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) 
 		&i.ReferralUrl,
 		&i.Tagline,
 		&i.Description,
-		&i.WorkTypes,
 		&i.AvailableInID,
 		&i.Status,
 		&i.IsFeatured,

@@ -311,7 +311,11 @@ func hashToken(token string) string {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	return decodeJSONLimit(w, r, destination, 4<<10)
+}
+
+func decodeJSONLimit(w http.ResponseWriter, r *http.Request, destination any, maxBytes int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {

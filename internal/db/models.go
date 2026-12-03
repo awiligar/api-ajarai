@@ -8,6 +8,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Job struct {
+	ID          pgtype.UUID        `json:"id"`
+	PlatformID  pgtype.UUID        `json:"platform_id"`
+	Slug        string             `json:"slug"`
+	Title       []byte             `json:"title"`
+	Description []byte             `json:"description"`
+	WorkType    string             `json:"work_type"`
+	PayMin      pgtype.Numeric     `json:"pay_min"`
+	PayMax      pgtype.Numeric     `json:"pay_max"`
+	PayCurrency pgtype.Text        `json:"pay_currency"`
+	PayUnit     pgtype.Text        `json:"pay_unit"`
+	ApplyUrl    pgtype.Text        `json:"apply_url"`
+	Status      string             `json:"status"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type MagicLink struct {
 	ID        pgtype.UUID        `json:"id"`
 	Email     string             `json:"email"`
@@ -37,13 +55,17 @@ type Platform struct {
 	ReferralUrl   pgtype.Text        `json:"referral_url"`
 	Tagline       []byte             `json:"tagline"`
 	Description   []byte             `json:"description"`
-	WorkTypes     []string           `json:"work_types"`
 	AvailableInID pgtype.Bool        `json:"available_in_id"`
 	Status        string             `json:"status"`
 	IsFeatured    bool               `json:"is_featured"`
 	SortOrder     int32              `json:"sort_order"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PlatformWorkType struct {
+	PlatformID   pgtype.UUID `json:"platform_id"`
+	WorkTypeCode string      `json:"work_type_code"`
 }
 
 type Session struct {
@@ -71,4 +93,13 @@ type User struct {
 	Skills         []string           `json:"skills"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type WorkType struct {
+	Code        string             `json:"code"`
+	Name        []byte             `json:"name"`
+	Description []byte             `json:"description"`
+	SortOrder   int32              `json:"sort_order"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
