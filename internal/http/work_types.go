@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/awiligar/api-ajarai/internal/db"
@@ -25,8 +27,74 @@ type workTypeResponse struct {
 	UpdatedAt   string            `json:"updated_at"`
 }
 
+type workTypeRequest struct {
+	Code        string            `json:"code"`
+	Name        map[string]string `json:"name"`
+	Description map[string]string `json:"description"`
+	SortOrder   int32             `json:"sort_order"`
+}
+
+var workTypeCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
 func newWorkTypeHandler(pool *pgxpool.Pool) *workTypeHandler {
 	return &workTypeHandler{pool: pool}
+}
+
+func (h *workTypeHandler) create(w http.ResponseWriter, r *http.Request) {
+	var request workTypeRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+
+	request.Code = strings.ToLower(strings.TrimSpace(request.Code))
+	if !workTypeCodePattern.MatchString(request.Code) {
+		writeError(w, http.StatusBadRequest, "invalid code")
+		return
+	}
+	if !validI18n(request.Name) {
+		writeError(w, http.StatusBadRequest, "name must contain id and en")
+		return
+	}
+	if !validI18n(request.Description) {
+		writeError(w, http.StatusBadRequest, "description must contain id and en")
+		return
+	}
+
+	name, err := json.Marshal(request.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid name")
+		return
+	}
+	description, err := json.Marshal(request.Description)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid description")
+		return
+	}
+
+	workType, err := db.New(h.pool).CreateWorkType(r.Context(), db.CreateWorkTypeParams{
+		Code:        request.Code,
+		Name:        name,
+		Description: description,
+		SortOrder:   request.SortOrder,
+	})
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "work type code already exists")
+		return
+	}
+	if err != nil {
+		log.Printf("create work type failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not create work type")
+		return
+	}
+
+	response, err := toWorkTypeResponse(workType)
+	if err != nil {
+		log.Printf("decode created work type %q failed: %v", workType.Code, err)
+		writeError(w, http.StatusInternalServerError, "could not create work type")
+		return
+	}
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (h *workTypeHandler) list(w http.ResponseWriter, r *http.Request) {

@@ -24,6 +24,12 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	r.Get("/healthz", health.ServeHTTP)
 
 	workTypes := newWorkTypeHandler(pool)
+	r.Route("/admin/work-types", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", workTypes.list)
+		r.Post("/", workTypes.create)
+	})
+
 	articles := newArticleHandler(pool)
 	r.Route("/admin/articles", func(r chi.Router) {
 		r.Use(requireAdmin(pool))

@@ -19,8 +19,6 @@ CREATE TABLE platforms (
   tagline JSONB NOT NULL,
   description JSONB NOT NULL,
 
-  -- curated hint for the platform listing page (jobs carry their own work_type)
-  work_types TEXT[] NOT NULL DEFAULT '{}',
   available_in_id BOOLEAN, -- NULL = unknown
 
   status TEXT NOT NULL DEFAULT 'draft',

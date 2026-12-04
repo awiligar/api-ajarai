@@ -23,6 +23,7 @@ type Querier interface {
 	CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error)
 	CreatePlatformWorkTypes(ctx context.Context, arg CreatePlatformWorkTypesParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
+	CreateWorkType(ctx context.Context, arg CreateWorkTypeParams) (WorkType, error)
 	DeleteArticleComment(ctx context.Context, arg DeleteArticleCommentParams) (int64, error)
 	DeleteArticleReview(ctx context.Context, arg DeleteArticleReviewParams) (int64, error)
 	DeleteJob(ctx context.Context, slug string) error
