@@ -5,7 +5,7 @@ CREATE TABLE jobs (
   slug TEXT NOT NULL UNIQUE,
   title JSONB NOT NULL,
   description JSONB NOT NULL,
-  work_type TEXT NOT NULL, -- same vocabulary as platforms.work_types: rlhf, coding, ...
+  work_type TEXT NOT NULL,
   -- structured pay (all nullable: "varies" = leave NULL)
   pay_min NUMERIC(12, 2),
   pay_max NUMERIC(12, 2),
@@ -19,6 +19,10 @@ CREATE TABLE jobs (
   CONSTRAINT jobs_status_chk CHECK (status IN ('draft', 'active', 'closed')),
   CONSTRAINT jobs_title_chk CHECK (is_i18n (title)),
   CONSTRAINT jobs_description_chk CHECK (is_i18n (description)),
+  CONSTRAINT jobs_platform_work_type_fk
+    FOREIGN KEY (platform_id, work_type)
+    REFERENCES platform_work_types (platform_id, work_type_code)
+    ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT jobs_pay_unit_chk CHECK (pay_unit IN ('hour', 'task', 'month', 'project')),
   CONSTRAINT jobs_pay_range_chk CHECK (
     pay_max IS NULL
@@ -30,6 +34,8 @@ CREATE TABLE jobs (
 CREATE INDEX idx_jobs_platform_id ON jobs (platform_id);
 
 CREATE INDEX idx_jobs_listing ON jobs (status, created_at DESC);
+
+CREATE INDEX idx_jobs_work_type ON jobs (work_type);
 
 ALTER TABLE referral_clicks
 ADD COLUMN job_id UUID REFERENCES jobs (id) ON DELETE SET NULL;

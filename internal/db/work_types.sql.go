@@ -11,6 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createWorkType = `-- name: CreateWorkType :one
+INSERT INTO work_types (code, name, description, sort_order)
+VALUES ($1, $2, $3, $4)
+RETURNING code, name, description, sort_order, created_at, updated_at
+`
+
+type CreateWorkTypeParams struct {
+	Code        string `json:"code"`
+	Name        []byte `json:"name"`
+	Description []byte `json:"description"`
+	SortOrder   int32  `json:"sort_order"`
+}
+
+func (q *Queries) CreateWorkType(ctx context.Context, arg CreateWorkTypeParams) (WorkType, error) {
+	row := q.db.QueryRow(ctx, createWorkType,
+		arg.Code,
+		arg.Name,
+		arg.Description,
+		arg.SortOrder,
+	)
+	var i WorkType
+	err := row.Scan(
+		&i.Code,
+		&i.Name,
+		&i.Description,
+		&i.SortOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getWorkTypesByCodes = `-- name: GetWorkTypesByCodes :many
 SELECT code
 FROM work_types
