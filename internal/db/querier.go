@@ -20,10 +20,12 @@ type Querier interface {
 	CreateMembershipFromOrder(ctx context.Context, id pgtype.UUID) error
 	CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error)
 	CreatePaymentEvent(ctx context.Context, arg CreatePaymentEventParams) error
+	CreatePlan(ctx context.Context, arg CreatePlanParams) (Plan, error)
 	CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error)
 	CreatePlatformWorkTypes(ctx context.Context, arg CreatePlatformWorkTypesParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
 	CreateWorkType(ctx context.Context, arg CreateWorkTypeParams) (WorkType, error)
+	DeactivatePlan(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteArticleComment(ctx context.Context, arg DeleteArticleCommentParams) (int64, error)
 	DeleteArticleReview(ctx context.Context, arg DeleteArticleReviewParams) (int64, error)
 	DeleteJob(ctx context.Context, slug string) error
@@ -42,6 +44,8 @@ type Querier interface {
 	GetJobForUpdate(ctx context.Context, slug string) (Job, error)
 	GetOrderByProviderRef(ctx context.Context, providerRef pgtype.Text) (GetOrderByProviderRefRow, error)
 	GetOrderForUser(ctx context.Context, arg GetOrderForUserParams) (GetOrderForUserRow, error)
+	GetPlanByID(ctx context.Context, id pgtype.UUID) (Plan, error)
+	GetPlanForUpdate(ctx context.Context, id pgtype.UUID) (Plan, error)
 	GetPlatformBySlug(ctx context.Context, slug string) (Platform, error)
 	GetPlatformForUpdate(ctx context.Context, slug string) (Platform, error)
 	GetPlatformReviewSummary(ctx context.Context, platformID pgtype.UUID) (GetPlatformReviewSummaryRow, error)
@@ -57,6 +61,7 @@ type Querier interface {
 	ListArticleReviews(ctx context.Context, articleID pgtype.UUID) ([]ListArticleReviewsRow, error)
 	ListArticles(ctx context.Context, dollar_1 interface{}) ([]Article, error)
 	ListJobs(ctx context.Context) ([]Job, error)
+	ListPlans(ctx context.Context) ([]Plan, error)
 	ListPlatformReviews(ctx context.Context, platformID pgtype.UUID) ([]ListPlatformReviewsRow, error)
 	ListPlatformWorkTypesByPlatformID(ctx context.Context, platformID pgtype.UUID) ([]string, error)
 	ListPlatformWorkTypesByPlatformIDs(ctx context.Context, platformIds []pgtype.UUID) ([]PlatformWorkType, error)
@@ -73,6 +78,7 @@ type Querier interface {
 	UpdateArticleComment(ctx context.Context, arg UpdateArticleCommentParams) (Comment, error)
 	UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error)
 	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (int64, error)
+	UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error)
 	UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) (Platform, error)
 	UpsertArticleReview(ctx context.Context, arg UpsertArticleReviewParams) (UpsertArticleReviewRow, error)
 	UpsertPlatformReview(ctx context.Context, arg UpsertPlatformReviewParams) (UpsertPlatformReviewRow, error)

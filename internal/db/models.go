@@ -107,6 +107,7 @@ type Plan struct {
 	DurationDays pgtype.Int4        `json:"duration_days"`
 	IsActive     bool               `json:"is_active"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Platform struct {

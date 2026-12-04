@@ -30,6 +30,16 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Post("/", workTypes.create)
 	})
 
+	plans := newPlanHandler(pool)
+	r.Route("/admin/plans", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", plans.list)
+		r.Post("/", plans.create)
+		r.Get("/{planID}", plans.get)
+		r.Patch("/{planID}", plans.update)
+		r.Delete("/{planID}", plans.delete)
+	})
+
 	articles := newArticleHandler(pool)
 	r.Route("/admin/articles", func(r chi.Router) {
 		r.Use(requireAdmin(pool))

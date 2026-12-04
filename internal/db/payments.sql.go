@@ -113,7 +113,7 @@ func (q *Queries) GetActiveMembership(ctx context.Context, userID pgtype.UUID) (
 }
 
 const getActivePlanByCode = `-- name: GetActivePlanByCode :one
-SELECT id, code, name, price_idr, duration_days, is_active, created_at
+SELECT id, code, name, price_idr, duration_days, is_active, created_at, updated_at
 FROM plans
 WHERE code = $1 AND is_active = TRUE
 `
@@ -129,6 +129,7 @@ func (q *Queries) GetActivePlanByCode(ctx context.Context, code string) (Plan, e
 		&i.DurationDays,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -250,7 +251,7 @@ func (q *Queries) GetOrderForUser(ctx context.Context, arg GetOrderForUserParams
 }
 
 const listActivePlans = `-- name: ListActivePlans :many
-SELECT id, code, name, price_idr, duration_days, is_active, created_at
+SELECT id, code, name, price_idr, duration_days, is_active, created_at, updated_at
 FROM plans
 WHERE is_active = TRUE
 ORDER BY price_idr ASC, code ASC
@@ -273,6 +274,7 @@ func (q *Queries) ListActivePlans(ctx context.Context) ([]Plan, error) {
 			&i.DurationDays,
 			&i.IsActive,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

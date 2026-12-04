@@ -1,14 +1,16 @@
 -- +goose Up
 INSERT INTO
-  plans (code, name, price_idr, duration_days)
+  plans (id, code, name, price_idr, duration_days)
 VALUES
   (
+    '00000000-0000-4000-8000-000000000001',
     'plus_monthly',
     '{"id":"Plus bulanan","en":"Plus monthly"}',
     29000,
     30
   ),
   (
+    '00000000-0000-4000-8000-000000000002',
     'plus_yearly',
     '{"id":"Plus tahunan","en":"Plus yearly"}',
     199000,
@@ -17,5 +19,7 @@ VALUES
 
 -- +goose Down
 DELETE FROM plans
-WHERE
-  code IN ('plus_monthly', 'plus_yearly');
+WHERE id IN (
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000002'
+);
