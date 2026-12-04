@@ -3,7 +3,8 @@ CREATE TABLE jobs (
   platform_id UUID NOT NULL REFERENCES platforms (id) ON DELETE CASCADE,
   slug TEXT NOT NULL UNIQUE,
   title JSONB NOT NULL,
-  description JSONB NOT NULL,
+  about JSONB NOT NULL,
+  requirements JSONB NOT NULL DEFAULT '[]'::jsonb,
   work_type TEXT NOT NULL,
   pay_min NUMERIC(12, 2),
   pay_max NUMERIC(12, 2),
@@ -16,7 +17,8 @@ CREATE TABLE jobs (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
   CONSTRAINT jobs_status_chk CHECK (status IN ('draft', 'active', 'closed')),
   CONSTRAINT jobs_title_chk CHECK (is_i18n (title)),
-  CONSTRAINT jobs_description_chk CHECK (is_i18n (description)),
+  CONSTRAINT jobs_about_chk CHECK (is_i18n (about)),
+  CONSTRAINT jobs_requirements_chk CHECK (is_i18n_array (requirements)),
   CONSTRAINT jobs_platform_work_type_fk
     FOREIGN KEY (platform_id, work_type)
     REFERENCES platform_work_types (platform_id, work_type_code)

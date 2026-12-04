@@ -40,21 +40,27 @@ type Comment struct {
 }
 
 type Job struct {
-	ID          pgtype.UUID        `json:"id"`
-	PlatformID  pgtype.UUID        `json:"platform_id"`
-	Slug        string             `json:"slug"`
-	Title       []byte             `json:"title"`
-	Description []byte             `json:"description"`
-	WorkType    string             `json:"work_type"`
-	PayMin      pgtype.Numeric     `json:"pay_min"`
-	PayMax      pgtype.Numeric     `json:"pay_max"`
-	PayCurrency pgtype.Text        `json:"pay_currency"`
-	PayUnit     pgtype.Text        `json:"pay_unit"`
-	ApplyUrl    pgtype.Text        `json:"apply_url"`
-	Status      string             `json:"status"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID           pgtype.UUID        `json:"id"`
+	PlatformID   pgtype.UUID        `json:"platform_id"`
+	Slug         string             `json:"slug"`
+	Title        []byte             `json:"title"`
+	About        []byte             `json:"about"`
+	Requirements []byte             `json:"requirements"`
+	WorkType     string             `json:"work_type"`
+	PayMin       pgtype.Numeric     `json:"pay_min"`
+	PayMax       pgtype.Numeric     `json:"pay_max"`
+	PayCurrency  pgtype.Text        `json:"pay_currency"`
+	PayUnit      pgtype.Text        `json:"pay_unit"`
+	ApplyUrl     pgtype.Text        `json:"apply_url"`
+	Status       string             `json:"status"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type JobTag struct {
+	JobID pgtype.UUID `json:"job_id"`
+	TagID pgtype.UUID `json:"tag_id"`
 }
 
 type MagicLink struct {
@@ -111,20 +117,32 @@ type Plan struct {
 }
 
 type Platform struct {
-	ID            pgtype.UUID        `json:"id"`
-	Slug          string             `json:"slug"`
-	Name          string             `json:"name"`
-	LogoUrl       pgtype.Text        `json:"logo_url"`
-	WebsiteUrl    string             `json:"website_url"`
-	ReferralUrl   pgtype.Text        `json:"referral_url"`
-	Tagline       []byte             `json:"tagline"`
-	Description   []byte             `json:"description"`
-	AvailableInID pgtype.Bool        `json:"available_in_id"`
-	Status        string             `json:"status"`
-	IsFeatured    bool               `json:"is_featured"`
-	SortOrder     int32              `json:"sort_order"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ID                   pgtype.UUID        `json:"id"`
+	Slug                 string             `json:"slug"`
+	Name                 string             `json:"name"`
+	AlternateName        pgtype.Text        `json:"alternate_name"`
+	ParentCompany        pgtype.Text        `json:"parent_company"`
+	BusinessModel        pgtype.Text        `json:"business_model"`
+	LogoUrl              pgtype.Text        `json:"logo_url"`
+	WebsiteUrl           string             `json:"website_url"`
+	ReferralUrl          pgtype.Text        `json:"referral_url"`
+	Tagline              []byte             `json:"tagline"`
+	Overview             []byte             `json:"overview"`
+	RatingSource         pgtype.Text        `json:"rating_source"`
+	RatingScore          pgtype.Numeric     `json:"rating_score"`
+	RatingReviewCount    pgtype.Int4        `json:"rating_review_count"`
+	RatingUrl            pgtype.Text        `json:"rating_url"`
+	RatingAsOf           pgtype.Date        `json:"rating_as_of"`
+	TypicalPayAmount     pgtype.Numeric     `json:"typical_pay_amount"`
+	TypicalPayCurrency   pgtype.Text        `json:"typical_pay_currency"`
+	TypicalPayUnit       pgtype.Text        `json:"typical_pay_unit"`
+	TypicalPaySampleSize pgtype.Int4        `json:"typical_pay_sample_size"`
+	TypicalPayAsOf       pgtype.Date        `json:"typical_pay_as_of"`
+	Status               string             `json:"status"`
+	IsFeatured           bool               `json:"is_featured"`
+	SortOrder            int32              `json:"sort_order"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 }
 
 type PlatformWorkType struct {
@@ -150,6 +168,14 @@ type Session struct {
 	TokenHash string             `json:"token_hash"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type Tag struct {
+	ID        pgtype.UUID        `json:"id"`
+	Slug      string             `json:"slug"`
+	Name      []byte             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type User struct {

@@ -30,6 +30,13 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Post("/", workTypes.create)
 	})
 
+	tags := newTagHandler(pool)
+	r.Route("/admin/tags", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", tags.listAdmin)
+		r.Post("/", tags.create)
+	})
+
 	plans := newPlanHandler(pool)
 	r.Route("/admin/plans", func(r chi.Router) {
 		r.Use(requireAdmin(pool))
@@ -78,6 +85,7 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	social := newSocialHandler(pool)
 	r.Route("/v1", func(v1 chi.Router) {
 		v1.Get("/work-types", workTypes.list)
+		v1.Get("/tags", tags.listPublic)
 
 		v1.Route("/articles", func(r chi.Router) {
 			r.Get("/", articles.listPublic("blog"))
