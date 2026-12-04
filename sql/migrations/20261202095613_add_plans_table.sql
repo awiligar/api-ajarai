@@ -10,6 +10,7 @@ CREATE TABLE plans (
   ), -- NULL = lifetime
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
   CONSTRAINT plans_name_chk CHECK (is_i18n (name))
 );
 

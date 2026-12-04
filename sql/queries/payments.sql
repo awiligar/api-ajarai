@@ -1,11 +1,11 @@
 -- name: ListActivePlans :many
-SELECT id, code, name, price_idr, duration_days, is_active, created_at
+SELECT id, code, name, price_idr, duration_days, is_active, created_at, updated_at
 FROM plans
 WHERE is_active = TRUE
 ORDER BY price_idr ASC, code ASC;
 
 -- name: GetActivePlanByCode :one
-SELECT id, code, name, price_idr, duration_days, is_active, created_at
+SELECT id, code, name, price_idr, duration_days, is_active, created_at, updated_at
 FROM plans
 WHERE code = $1 AND is_active = TRUE;
 
