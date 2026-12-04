@@ -13,30 +13,31 @@ import (
 
 const createJob = `-- name: CreateJob :one
 INSERT INTO jobs (
-  platform_id, slug, title, description, work_type,
+  platform_id, slug, title, about, requirements, work_type,
   pay_min, pay_max, pay_currency, pay_unit, apply_url,
   status, expires_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 )
-RETURNING id, platform_id, slug, title, description, work_type,
+RETURNING id, platform_id, slug, title, about, requirements, work_type,
           pay_min, pay_max, pay_currency, pay_unit, apply_url,
           status, expires_at, created_at, updated_at
 `
 
 type CreateJobParams struct {
-	PlatformID  pgtype.UUID        `json:"platform_id"`
-	Slug        string             `json:"slug"`
-	Title       []byte             `json:"title"`
-	Description []byte             `json:"description"`
-	WorkType    string             `json:"work_type"`
-	PayMin      pgtype.Numeric     `json:"pay_min"`
-	PayMax      pgtype.Numeric     `json:"pay_max"`
-	PayCurrency pgtype.Text        `json:"pay_currency"`
-	PayUnit     pgtype.Text        `json:"pay_unit"`
-	ApplyUrl    pgtype.Text        `json:"apply_url"`
-	Status      string             `json:"status"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	PlatformID   pgtype.UUID        `json:"platform_id"`
+	Slug         string             `json:"slug"`
+	Title        []byte             `json:"title"`
+	About        []byte             `json:"about"`
+	Requirements []byte             `json:"requirements"`
+	WorkType     string             `json:"work_type"`
+	PayMin       pgtype.Numeric     `json:"pay_min"`
+	PayMax       pgtype.Numeric     `json:"pay_max"`
+	PayCurrency  pgtype.Text        `json:"pay_currency"`
+	PayUnit      pgtype.Text        `json:"pay_unit"`
+	ApplyUrl     pgtype.Text        `json:"apply_url"`
+	Status       string             `json:"status"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
 }
 
 func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, error) {
@@ -44,7 +45,8 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		arg.PlatformID,
 		arg.Slug,
 		arg.Title,
-		arg.Description,
+		arg.About,
+		arg.Requirements,
 		arg.WorkType,
 		arg.PayMin,
 		arg.PayMax,
@@ -60,7 +62,8 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		&i.PlatformID,
 		&i.Slug,
 		&i.Title,
-		&i.Description,
+		&i.About,
+		&i.Requirements,
 		&i.WorkType,
 		&i.PayMin,
 		&i.PayMax,
@@ -86,7 +89,7 @@ func (q *Queries) DeleteJob(ctx context.Context, slug string) error {
 }
 
 const getJobBySlug = `-- name: GetJobBySlug :one
-SELECT id, platform_id, slug, title, description, work_type,
+SELECT id, platform_id, slug, title, about, requirements, work_type,
        pay_min, pay_max, pay_currency, pay_unit, apply_url,
        status, expires_at, created_at, updated_at
 FROM jobs
@@ -101,7 +104,8 @@ func (q *Queries) GetJobBySlug(ctx context.Context, slug string) (Job, error) {
 		&i.PlatformID,
 		&i.Slug,
 		&i.Title,
-		&i.Description,
+		&i.About,
+		&i.Requirements,
 		&i.WorkType,
 		&i.PayMin,
 		&i.PayMax,
@@ -117,7 +121,7 @@ func (q *Queries) GetJobBySlug(ctx context.Context, slug string) (Job, error) {
 }
 
 const getJobForUpdate = `-- name: GetJobForUpdate :one
-SELECT id, platform_id, slug, title, description, work_type,
+SELECT id, platform_id, slug, title, about, requirements, work_type,
        pay_min, pay_max, pay_currency, pay_unit, apply_url,
        status, expires_at, created_at, updated_at
 FROM jobs
@@ -133,7 +137,8 @@ func (q *Queries) GetJobForUpdate(ctx context.Context, slug string) (Job, error)
 		&i.PlatformID,
 		&i.Slug,
 		&i.Title,
-		&i.Description,
+		&i.About,
+		&i.Requirements,
 		&i.WorkType,
 		&i.PayMin,
 		&i.PayMax,
@@ -149,7 +154,7 @@ func (q *Queries) GetJobForUpdate(ctx context.Context, slug string) (Job, error)
 }
 
 const getPublicJobBySlug = `-- name: GetPublicJobBySlug :one
-SELECT id, platform_id, slug, title, description, work_type,
+SELECT id, platform_id, slug, title, about, requirements, work_type,
        pay_min, pay_max, pay_currency, pay_unit, apply_url,
        status, expires_at, created_at, updated_at
 FROM jobs
@@ -172,7 +177,8 @@ func (q *Queries) GetPublicJobBySlug(ctx context.Context, slug string) (Job, err
 		&i.PlatformID,
 		&i.Slug,
 		&i.Title,
-		&i.Description,
+		&i.About,
+		&i.Requirements,
 		&i.WorkType,
 		&i.PayMin,
 		&i.PayMax,
@@ -188,7 +194,7 @@ func (q *Queries) GetPublicJobBySlug(ctx context.Context, slug string) (Job, err
 }
 
 const listJobs = `-- name: ListJobs :many
-SELECT id, platform_id, slug, title, description, work_type,
+SELECT id, platform_id, slug, title, about, requirements, work_type,
        pay_min, pay_max, pay_currency, pay_unit, apply_url,
        status, expires_at, created_at, updated_at
 FROM jobs
@@ -209,7 +215,8 @@ func (q *Queries) ListJobs(ctx context.Context) ([]Job, error) {
 			&i.PlatformID,
 			&i.Slug,
 			&i.Title,
-			&i.Description,
+			&i.About,
+			&i.Requirements,
 			&i.WorkType,
 			&i.PayMin,
 			&i.PayMax,
@@ -232,12 +239,22 @@ func (q *Queries) ListJobs(ctx context.Context) ([]Job, error) {
 }
 
 const listPublicJobs = `-- name: ListPublicJobs :many
-SELECT id, platform_id, slug, title, description, work_type,
+SELECT id, platform_id, slug, title, about, requirements, work_type,
        pay_min, pay_max, pay_currency, pay_unit, apply_url,
        status, expires_at, created_at, updated_at
 FROM jobs
 WHERE status IN ('active', 'closed')
   AND (status = 'closed' OR expires_at IS NULL OR expires_at > NOW())
+  AND (
+    $1::text IS NULL
+    OR EXISTS (
+      SELECT 1
+      FROM job_tags
+      JOIN tags ON tags.id = job_tags.tag_id
+      WHERE job_tags.job_id = jobs.id
+        AND tags.slug = $1::text
+    )
+  )
   AND EXISTS (
     SELECT 1
     FROM platforms
@@ -247,8 +264,8 @@ WHERE status IN ('active', 'closed')
 ORDER BY CASE WHEN status = 'closed' THEN 1 ELSE 0 END, created_at DESC, slug ASC
 `
 
-func (q *Queries) ListPublicJobs(ctx context.Context) ([]Job, error) {
-	rows, err := q.db.Query(ctx, listPublicJobs)
+func (q *Queries) ListPublicJobs(ctx context.Context, tagSlug pgtype.Text) ([]Job, error) {
+	rows, err := q.db.Query(ctx, listPublicJobs, tagSlug)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +278,8 @@ func (q *Queries) ListPublicJobs(ctx context.Context) ([]Job, error) {
 			&i.PlatformID,
 			&i.Slug,
 			&i.Title,
-			&i.Description,
+			&i.About,
+			&i.Requirements,
 			&i.WorkType,
 			&i.PayMin,
 			&i.PayMax,
@@ -288,36 +306,38 @@ UPDATE jobs
 SET platform_id = $2,
     slug = $3,
     title = $4,
-    description = $5,
-    work_type = $6,
-    pay_min = $7,
-    pay_max = $8,
-    pay_currency = $9,
-    pay_unit = $10,
-    apply_url = $11,
-    status = $12,
-    expires_at = $13,
+    about = $5,
+    requirements = $6,
+    work_type = $7,
+    pay_min = $8,
+    pay_max = $9,
+    pay_currency = $10,
+    pay_unit = $11,
+    apply_url = $12,
+    status = $13,
+    expires_at = $14,
     updated_at = NOW()
 WHERE slug = $1
-RETURNING id, platform_id, slug, title, description, work_type,
+RETURNING id, platform_id, slug, title, about, requirements, work_type,
           pay_min, pay_max, pay_currency, pay_unit, apply_url,
           status, expires_at, created_at, updated_at
 `
 
 type UpdateJobParams struct {
-	Slug        string             `json:"slug"`
-	PlatformID  pgtype.UUID        `json:"platform_id"`
-	Slug_2      string             `json:"slug_2"`
-	Title       []byte             `json:"title"`
-	Description []byte             `json:"description"`
-	WorkType    string             `json:"work_type"`
-	PayMin      pgtype.Numeric     `json:"pay_min"`
-	PayMax      pgtype.Numeric     `json:"pay_max"`
-	PayCurrency pgtype.Text        `json:"pay_currency"`
-	PayUnit     pgtype.Text        `json:"pay_unit"`
-	ApplyUrl    pgtype.Text        `json:"apply_url"`
-	Status      string             `json:"status"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	Slug         string             `json:"slug"`
+	PlatformID   pgtype.UUID        `json:"platform_id"`
+	Slug_2       string             `json:"slug_2"`
+	Title        []byte             `json:"title"`
+	About        []byte             `json:"about"`
+	Requirements []byte             `json:"requirements"`
+	WorkType     string             `json:"work_type"`
+	PayMin       pgtype.Numeric     `json:"pay_min"`
+	PayMax       pgtype.Numeric     `json:"pay_max"`
+	PayCurrency  pgtype.Text        `json:"pay_currency"`
+	PayUnit      pgtype.Text        `json:"pay_unit"`
+	ApplyUrl     pgtype.Text        `json:"apply_url"`
+	Status       string             `json:"status"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
 }
 
 func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error) {
@@ -326,7 +346,8 @@ func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, erro
 		arg.PlatformID,
 		arg.Slug_2,
 		arg.Title,
-		arg.Description,
+		arg.About,
+		arg.Requirements,
 		arg.WorkType,
 		arg.PayMin,
 		arg.PayMax,
@@ -342,7 +363,8 @@ func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, erro
 		&i.PlatformID,
 		&i.Slug,
 		&i.Title,
-		&i.Description,
+		&i.About,
+		&i.Requirements,
 		&i.WorkType,
 		&i.PayMin,
 		&i.PayMax,

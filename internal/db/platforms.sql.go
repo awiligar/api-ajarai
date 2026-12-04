@@ -13,39 +13,74 @@ import (
 
 const createPlatform = `-- name: CreatePlatform :one
 INSERT INTO platforms (
-  slug, name, logo_url, website_url, referral_url, tagline, description,
-  available_in_id, status, is_featured, sort_order
+  slug, name, alternate_name, parent_company, business_model, logo_url, website_url,
+  referral_url, tagline, overview,
+  rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+  typical_pay_amount, typical_pay_currency, typical_pay_unit,
+  typical_pay_sample_size, typical_pay_as_of,
+  status, is_featured, sort_order
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+  $11, $12, $13, $14, $15,
+  $16, $17, $18, $19, $20,
+  $21, $22, $23
 )
-RETURNING id, slug, name, logo_url, website_url, referral_url, tagline, description,
-          available_in_id, status, is_featured, sort_order, created_at, updated_at
+RETURNING id, slug, name, alternate_name, parent_company, business_model, logo_url,
+          website_url, referral_url, tagline, overview,
+          rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+          typical_pay_amount, typical_pay_currency, typical_pay_unit,
+          typical_pay_sample_size, typical_pay_as_of,
+          status, is_featured, sort_order, created_at, updated_at
 `
 
 type CreatePlatformParams struct {
-	Slug          string      `json:"slug"`
-	Name          string      `json:"name"`
-	LogoUrl       pgtype.Text `json:"logo_url"`
-	WebsiteUrl    string      `json:"website_url"`
-	ReferralUrl   pgtype.Text `json:"referral_url"`
-	Tagline       []byte      `json:"tagline"`
-	Description   []byte      `json:"description"`
-	AvailableInID pgtype.Bool `json:"available_in_id"`
-	Status        string      `json:"status"`
-	IsFeatured    bool        `json:"is_featured"`
-	SortOrder     int32       `json:"sort_order"`
+	Slug                 string         `json:"slug"`
+	Name                 string         `json:"name"`
+	AlternateName        pgtype.Text    `json:"alternate_name"`
+	ParentCompany        pgtype.Text    `json:"parent_company"`
+	BusinessModel        pgtype.Text    `json:"business_model"`
+	LogoUrl              pgtype.Text    `json:"logo_url"`
+	WebsiteUrl           string         `json:"website_url"`
+	ReferralUrl          pgtype.Text    `json:"referral_url"`
+	Tagline              []byte         `json:"tagline"`
+	Overview             []byte         `json:"overview"`
+	RatingSource         pgtype.Text    `json:"rating_source"`
+	RatingScore          pgtype.Numeric `json:"rating_score"`
+	RatingReviewCount    pgtype.Int4    `json:"rating_review_count"`
+	RatingUrl            pgtype.Text    `json:"rating_url"`
+	RatingAsOf           pgtype.Date    `json:"rating_as_of"`
+	TypicalPayAmount     pgtype.Numeric `json:"typical_pay_amount"`
+	TypicalPayCurrency   pgtype.Text    `json:"typical_pay_currency"`
+	TypicalPayUnit       pgtype.Text    `json:"typical_pay_unit"`
+	TypicalPaySampleSize pgtype.Int4    `json:"typical_pay_sample_size"`
+	TypicalPayAsOf       pgtype.Date    `json:"typical_pay_as_of"`
+	Status               string         `json:"status"`
+	IsFeatured           bool           `json:"is_featured"`
+	SortOrder            int32          `json:"sort_order"`
 }
 
 func (q *Queries) CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error) {
 	row := q.db.QueryRow(ctx, createPlatform,
 		arg.Slug,
 		arg.Name,
+		arg.AlternateName,
+		arg.ParentCompany,
+		arg.BusinessModel,
 		arg.LogoUrl,
 		arg.WebsiteUrl,
 		arg.ReferralUrl,
 		arg.Tagline,
-		arg.Description,
-		arg.AvailableInID,
+		arg.Overview,
+		arg.RatingSource,
+		arg.RatingScore,
+		arg.RatingReviewCount,
+		arg.RatingUrl,
+		arg.RatingAsOf,
+		arg.TypicalPayAmount,
+		arg.TypicalPayCurrency,
+		arg.TypicalPayUnit,
+		arg.TypicalPaySampleSize,
+		arg.TypicalPayAsOf,
 		arg.Status,
 		arg.IsFeatured,
 		arg.SortOrder,
@@ -55,12 +90,24 @@ func (q *Queries) CreatePlatform(ctx context.Context, arg CreatePlatformParams) 
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.AlternateName,
+		&i.ParentCompany,
+		&i.BusinessModel,
 		&i.LogoUrl,
 		&i.WebsiteUrl,
 		&i.ReferralUrl,
 		&i.Tagline,
-		&i.Description,
-		&i.AvailableInID,
+		&i.Overview,
+		&i.RatingSource,
+		&i.RatingScore,
+		&i.RatingReviewCount,
+		&i.RatingUrl,
+		&i.RatingAsOf,
+		&i.TypicalPayAmount,
+		&i.TypicalPayCurrency,
+		&i.TypicalPayUnit,
+		&i.TypicalPaySampleSize,
+		&i.TypicalPayAsOf,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -103,8 +150,12 @@ func (q *Queries) DeletePlatformWorkTypesNotIn(ctx context.Context, arg DeletePl
 }
 
 const getActivePlatformBySlug = `-- name: GetActivePlatformBySlug :one
-SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       available_in_id, status, is_featured, sort_order, created_at, updated_at
+SELECT id, slug, name, alternate_name, parent_company, business_model, logo_url,
+       website_url, referral_url, tagline, overview,
+       rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+       typical_pay_amount, typical_pay_currency, typical_pay_unit,
+       typical_pay_sample_size, typical_pay_as_of,
+       status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE slug = $1 AND status = 'active'
 `
@@ -116,12 +167,24 @@ func (q *Queries) GetActivePlatformBySlug(ctx context.Context, slug string) (Pla
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.AlternateName,
+		&i.ParentCompany,
+		&i.BusinessModel,
 		&i.LogoUrl,
 		&i.WebsiteUrl,
 		&i.ReferralUrl,
 		&i.Tagline,
-		&i.Description,
-		&i.AvailableInID,
+		&i.Overview,
+		&i.RatingSource,
+		&i.RatingScore,
+		&i.RatingReviewCount,
+		&i.RatingUrl,
+		&i.RatingAsOf,
+		&i.TypicalPayAmount,
+		&i.TypicalPayCurrency,
+		&i.TypicalPayUnit,
+		&i.TypicalPaySampleSize,
+		&i.TypicalPayAsOf,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -132,8 +195,12 @@ func (q *Queries) GetActivePlatformBySlug(ctx context.Context, slug string) (Pla
 }
 
 const getPlatformBySlug = `-- name: GetPlatformBySlug :one
-SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       available_in_id, status, is_featured, sort_order, created_at, updated_at
+SELECT id, slug, name, alternate_name, parent_company, business_model, logo_url,
+       website_url, referral_url, tagline, overview,
+       rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+       typical_pay_amount, typical_pay_currency, typical_pay_unit,
+       typical_pay_sample_size, typical_pay_as_of,
+       status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE slug = $1
 `
@@ -145,12 +212,24 @@ func (q *Queries) GetPlatformBySlug(ctx context.Context, slug string) (Platform,
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.AlternateName,
+		&i.ParentCompany,
+		&i.BusinessModel,
 		&i.LogoUrl,
 		&i.WebsiteUrl,
 		&i.ReferralUrl,
 		&i.Tagline,
-		&i.Description,
-		&i.AvailableInID,
+		&i.Overview,
+		&i.RatingSource,
+		&i.RatingScore,
+		&i.RatingReviewCount,
+		&i.RatingUrl,
+		&i.RatingAsOf,
+		&i.TypicalPayAmount,
+		&i.TypicalPayCurrency,
+		&i.TypicalPayUnit,
+		&i.TypicalPaySampleSize,
+		&i.TypicalPayAsOf,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -161,8 +240,12 @@ func (q *Queries) GetPlatformBySlug(ctx context.Context, slug string) (Platform,
 }
 
 const getPlatformForUpdate = `-- name: GetPlatformForUpdate :one
-SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       available_in_id, status, is_featured, sort_order, created_at, updated_at
+SELECT id, slug, name, alternate_name, parent_company, business_model, logo_url,
+       website_url, referral_url, tagline, overview,
+       rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+       typical_pay_amount, typical_pay_currency, typical_pay_unit,
+       typical_pay_sample_size, typical_pay_as_of,
+       status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE slug = $1
 FOR UPDATE
@@ -175,12 +258,24 @@ func (q *Queries) GetPlatformForUpdate(ctx context.Context, slug string) (Platfo
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.AlternateName,
+		&i.ParentCompany,
+		&i.BusinessModel,
 		&i.LogoUrl,
 		&i.WebsiteUrl,
 		&i.ReferralUrl,
 		&i.Tagline,
-		&i.Description,
-		&i.AvailableInID,
+		&i.Overview,
+		&i.RatingSource,
+		&i.RatingScore,
+		&i.RatingReviewCount,
+		&i.RatingUrl,
+		&i.RatingAsOf,
+		&i.TypicalPayAmount,
+		&i.TypicalPayCurrency,
+		&i.TypicalPayUnit,
+		&i.TypicalPaySampleSize,
+		&i.TypicalPayAsOf,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -206,8 +301,12 @@ func (q *Queries) HidePlatform(ctx context.Context, slug string) (int64, error) 
 }
 
 const listActivePlatforms = `-- name: ListActivePlatforms :many
-SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       available_in_id, status, is_featured, sort_order, created_at, updated_at
+SELECT id, slug, name, alternate_name, parent_company, business_model, logo_url,
+       website_url, referral_url, tagline, overview,
+       rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+       typical_pay_amount, typical_pay_currency, typical_pay_unit,
+       typical_pay_sample_size, typical_pay_as_of,
+       status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 WHERE status = 'active'
 ORDER BY is_featured DESC, sort_order ASC, name ASC
@@ -226,12 +325,24 @@ func (q *Queries) ListActivePlatforms(ctx context.Context) ([]Platform, error) {
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.AlternateName,
+			&i.ParentCompany,
+			&i.BusinessModel,
 			&i.LogoUrl,
 			&i.WebsiteUrl,
 			&i.ReferralUrl,
 			&i.Tagline,
-			&i.Description,
-			&i.AvailableInID,
+			&i.Overview,
+			&i.RatingSource,
+			&i.RatingScore,
+			&i.RatingReviewCount,
+			&i.RatingUrl,
+			&i.RatingAsOf,
+			&i.TypicalPayAmount,
+			&i.TypicalPayCurrency,
+			&i.TypicalPayUnit,
+			&i.TypicalPaySampleSize,
+			&i.TypicalPayAsOf,
 			&i.Status,
 			&i.IsFeatured,
 			&i.SortOrder,
@@ -305,8 +416,12 @@ func (q *Queries) ListPlatformWorkTypesByPlatformIDs(ctx context.Context, platfo
 }
 
 const listPlatforms = `-- name: ListPlatforms :many
-SELECT id, slug, name, logo_url, website_url, referral_url, tagline, description,
-       available_in_id, status, is_featured, sort_order, created_at, updated_at
+SELECT id, slug, name, alternate_name, parent_company, business_model, logo_url,
+       website_url, referral_url, tagline, overview,
+       rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+       typical_pay_amount, typical_pay_currency, typical_pay_unit,
+       typical_pay_sample_size, typical_pay_as_of,
+       status, is_featured, sort_order, created_at, updated_at
 FROM platforms
 ORDER BY sort_order ASC, name ASC
 `
@@ -324,12 +439,24 @@ func (q *Queries) ListPlatforms(ctx context.Context) ([]Platform, error) {
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.AlternateName,
+			&i.ParentCompany,
+			&i.BusinessModel,
 			&i.LogoUrl,
 			&i.WebsiteUrl,
 			&i.ReferralUrl,
 			&i.Tagline,
-			&i.Description,
-			&i.AvailableInID,
+			&i.Overview,
+			&i.RatingSource,
+			&i.RatingScore,
+			&i.RatingReviewCount,
+			&i.RatingUrl,
+			&i.RatingAsOf,
+			&i.TypicalPayAmount,
+			&i.TypicalPayCurrency,
+			&i.TypicalPayUnit,
+			&i.TypicalPaySampleSize,
+			&i.TypicalPayAsOf,
 			&i.Status,
 			&i.IsFeatured,
 			&i.SortOrder,
@@ -350,34 +477,62 @@ const updatePlatform = `-- name: UpdatePlatform :one
 UPDATE platforms
 SET slug = $2,
     name = $3,
-    logo_url = $4,
-    website_url = $5,
-    referral_url = $6,
-    tagline = $7,
-    description = $8,
-    available_in_id = $9,
-    status = $10,
-    is_featured = $11,
-    sort_order = $12,
+    alternate_name = $4,
+    parent_company = $5,
+    business_model = $6,
+    logo_url = $7,
+    website_url = $8,
+    referral_url = $9,
+    tagline = $10,
+    overview = $11,
+    rating_source = $12,
+    rating_score = $13,
+    rating_review_count = $14,
+    rating_url = $15,
+    rating_as_of = $16,
+    typical_pay_amount = $17,
+    typical_pay_currency = $18,
+    typical_pay_unit = $19,
+    typical_pay_sample_size = $20,
+    typical_pay_as_of = $21,
+    status = $22,
+    is_featured = $23,
+    sort_order = $24,
     updated_at = NOW()
 WHERE slug = $1
-RETURNING id, slug, name, logo_url, website_url, referral_url, tagline, description,
-          available_in_id, status, is_featured, sort_order, created_at, updated_at
+RETURNING id, slug, name, alternate_name, parent_company, business_model, logo_url,
+          website_url, referral_url, tagline, overview,
+          rating_source, rating_score, rating_review_count, rating_url, rating_as_of,
+          typical_pay_amount, typical_pay_currency, typical_pay_unit,
+          typical_pay_sample_size, typical_pay_as_of,
+          status, is_featured, sort_order, created_at, updated_at
 `
 
 type UpdatePlatformParams struct {
-	Slug          string      `json:"slug"`
-	Slug_2        string      `json:"slug_2"`
-	Name          string      `json:"name"`
-	LogoUrl       pgtype.Text `json:"logo_url"`
-	WebsiteUrl    string      `json:"website_url"`
-	ReferralUrl   pgtype.Text `json:"referral_url"`
-	Tagline       []byte      `json:"tagline"`
-	Description   []byte      `json:"description"`
-	AvailableInID pgtype.Bool `json:"available_in_id"`
-	Status        string      `json:"status"`
-	IsFeatured    bool        `json:"is_featured"`
-	SortOrder     int32       `json:"sort_order"`
+	Slug                 string         `json:"slug"`
+	Slug_2               string         `json:"slug_2"`
+	Name                 string         `json:"name"`
+	AlternateName        pgtype.Text    `json:"alternate_name"`
+	ParentCompany        pgtype.Text    `json:"parent_company"`
+	BusinessModel        pgtype.Text    `json:"business_model"`
+	LogoUrl              pgtype.Text    `json:"logo_url"`
+	WebsiteUrl           string         `json:"website_url"`
+	ReferralUrl          pgtype.Text    `json:"referral_url"`
+	Tagline              []byte         `json:"tagline"`
+	Overview             []byte         `json:"overview"`
+	RatingSource         pgtype.Text    `json:"rating_source"`
+	RatingScore          pgtype.Numeric `json:"rating_score"`
+	RatingReviewCount    pgtype.Int4    `json:"rating_review_count"`
+	RatingUrl            pgtype.Text    `json:"rating_url"`
+	RatingAsOf           pgtype.Date    `json:"rating_as_of"`
+	TypicalPayAmount     pgtype.Numeric `json:"typical_pay_amount"`
+	TypicalPayCurrency   pgtype.Text    `json:"typical_pay_currency"`
+	TypicalPayUnit       pgtype.Text    `json:"typical_pay_unit"`
+	TypicalPaySampleSize pgtype.Int4    `json:"typical_pay_sample_size"`
+	TypicalPayAsOf       pgtype.Date    `json:"typical_pay_as_of"`
+	Status               string         `json:"status"`
+	IsFeatured           bool           `json:"is_featured"`
+	SortOrder            int32          `json:"sort_order"`
 }
 
 func (q *Queries) UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) (Platform, error) {
@@ -385,12 +540,24 @@ func (q *Queries) UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) 
 		arg.Slug,
 		arg.Slug_2,
 		arg.Name,
+		arg.AlternateName,
+		arg.ParentCompany,
+		arg.BusinessModel,
 		arg.LogoUrl,
 		arg.WebsiteUrl,
 		arg.ReferralUrl,
 		arg.Tagline,
-		arg.Description,
-		arg.AvailableInID,
+		arg.Overview,
+		arg.RatingSource,
+		arg.RatingScore,
+		arg.RatingReviewCount,
+		arg.RatingUrl,
+		arg.RatingAsOf,
+		arg.TypicalPayAmount,
+		arg.TypicalPayCurrency,
+		arg.TypicalPayUnit,
+		arg.TypicalPaySampleSize,
+		arg.TypicalPayAsOf,
 		arg.Status,
 		arg.IsFeatured,
 		arg.SortOrder,
@@ -400,12 +567,24 @@ func (q *Queries) UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) 
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.AlternateName,
+		&i.ParentCompany,
+		&i.BusinessModel,
 		&i.LogoUrl,
 		&i.WebsiteUrl,
 		&i.ReferralUrl,
 		&i.Tagline,
-		&i.Description,
-		&i.AvailableInID,
+		&i.Overview,
+		&i.RatingSource,
+		&i.RatingScore,
+		&i.RatingReviewCount,
+		&i.RatingUrl,
+		&i.RatingAsOf,
+		&i.TypicalPayAmount,
+		&i.TypicalPayCurrency,
+		&i.TypicalPayUnit,
+		&i.TypicalPaySampleSize,
+		&i.TypicalPayAsOf,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,

@@ -16,6 +16,7 @@ type Querier interface {
 	CreateArticle(ctx context.Context, arg CreateArticleParams) (Article, error)
 	CreateArticleComment(ctx context.Context, arg CreateArticleCommentParams) (Comment, error)
 	CreateJob(ctx context.Context, arg CreateJobParams) (Job, error)
+	CreateJobTags(ctx context.Context, arg CreateJobTagsParams) error
 	CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error)
 	CreateMembershipFromOrder(ctx context.Context, id pgtype.UUID) error
 	CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error)
@@ -24,11 +25,13 @@ type Querier interface {
 	CreatePlatform(ctx context.Context, arg CreatePlatformParams) (Platform, error)
 	CreatePlatformWorkTypes(ctx context.Context, arg CreatePlatformWorkTypesParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error)
+	CreateTag(ctx context.Context, arg CreateTagParams) (Tag, error)
 	CreateWorkType(ctx context.Context, arg CreateWorkTypeParams) (WorkType, error)
 	DeactivatePlan(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteArticleComment(ctx context.Context, arg DeleteArticleCommentParams) (int64, error)
 	DeleteArticleReview(ctx context.Context, arg DeleteArticleReviewParams) (int64, error)
 	DeleteJob(ctx context.Context, slug string) error
+	DeleteJobTagsNotIn(ctx context.Context, arg DeleteJobTagsNotInParams) error
 	DeletePlatformReview(ctx context.Context, arg DeletePlatformReviewParams) (int64, error)
 	DeletePlatformWorkTypesNotIn(ctx context.Context, arg DeletePlatformWorkTypesNotInParams) error
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
@@ -51,6 +54,7 @@ type Querier interface {
 	GetPlatformReviewSummary(ctx context.Context, platformID pgtype.UUID) (GetPlatformReviewSummaryRow, error)
 	GetPublicArticleByKindAndSlug(ctx context.Context, arg GetPublicArticleByKindAndSlugParams) (Article, error)
 	GetPublicJobBySlug(ctx context.Context, slug string) (Job, error)
+	GetTagsBySlugs(ctx context.Context, slugs []string) ([]string, error)
 	GetUserBySessionTokenHash(ctx context.Context, tokenHash string) (GetUserBySessionTokenHashRow, error)
 	GetWorkTypesByCodes(ctx context.Context, codes []string) ([]string, error)
 	HideArticle(ctx context.Context, arg HideArticleParams) (int64, error)
@@ -60,6 +64,8 @@ type Querier interface {
 	ListArticleComments(ctx context.Context, articleID pgtype.UUID) ([]ListArticleCommentsRow, error)
 	ListArticleReviews(ctx context.Context, articleID pgtype.UUID) ([]ListArticleReviewsRow, error)
 	ListArticles(ctx context.Context, dollar_1 interface{}) ([]Article, error)
+	ListJobTagsByJobID(ctx context.Context, jobID pgtype.UUID) ([]ListJobTagsByJobIDRow, error)
+	ListJobTagsByJobIDs(ctx context.Context, jobIds []pgtype.UUID) ([]ListJobTagsByJobIDsRow, error)
 	ListJobs(ctx context.Context) ([]Job, error)
 	ListPlans(ctx context.Context) ([]Plan, error)
 	ListPlatformReviews(ctx context.Context, platformID pgtype.UUID) ([]ListPlatformReviewsRow, error)
@@ -67,7 +73,9 @@ type Querier interface {
 	ListPlatformWorkTypesByPlatformIDs(ctx context.Context, platformIds []pgtype.UUID) ([]PlatformWorkType, error)
 	ListPlatforms(ctx context.Context) ([]Platform, error)
 	ListPublicArticles(ctx context.Context, kind string) ([]Article, error)
-	ListPublicJobs(ctx context.Context) ([]Job, error)
+	ListPublicJobs(ctx context.Context, tagSlug pgtype.Text) ([]Job, error)
+	ListPublicTags(ctx context.Context) ([]Tag, error)
+	ListTags(ctx context.Context) ([]Tag, error)
 	ListWorkTypes(ctx context.Context) ([]WorkType, error)
 	PlatformSupportsWorkType(ctx context.Context, arg PlatformSupportsWorkTypeParams) (bool, error)
 	RevokeMembershipByOrder(ctx context.Context, orderID pgtype.UUID) error
