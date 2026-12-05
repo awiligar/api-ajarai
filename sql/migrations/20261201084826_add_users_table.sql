@@ -12,7 +12,7 @@ CREATE TABLE users (
   bio TEXT,
   country_code TEXT, -- ISO 3166-1 alpha-2, e.g. 'ID'
   timezone TEXT, -- IANA, e.g. 'Asia/Jakarta'
-  locale TEXT NOT NULL DEFAULT 'id', -- UI + magic-link email language
+  locale TEXT NOT NULL DEFAULT 'id-ID', -- UI + magic-link email locale
 
   -- techy links (stored as handles/URLs, not verified)
   github_username TEXT,
@@ -27,7 +27,7 @@ CREATE TABLE users (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
 
   CONSTRAINT users_role_chk CHECK (role IN ('user', 'admin')),
-  CONSTRAINT users_locale_chk CHECK (locale IN ('id', 'en')),
+  CONSTRAINT users_locale_chk CHECK (locale IN ('id-ID', 'en-US')),
   CONSTRAINT users_email_lower_chk CHECK (email = lower(email)),
   CONSTRAINT users_bio_len_chk CHECK (bio IS NULL OR char_length(bio) <= 500),
   CONSTRAINT users_country_chk CHECK (country_code IS NULL OR country_code ~ '^[A-Z]{2}$'),

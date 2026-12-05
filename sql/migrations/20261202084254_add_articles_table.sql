@@ -4,14 +4,14 @@ CREATE TABLE articles (
   kind TEXT NOT NULL, -- blog | academy
   slug TEXT NOT NULL,
 
-  title JSONB NOT NULL, -- {"id": "...", "en": "..."}
+  title JSONB NOT NULL, -- {"id-ID": "...", "en-US": "..."}
   summary JSONB NOT NULL,
   cover_url TEXT,
 
   -- optional unlisted YouTube video shown at the top (store the ID only)
   youtube_id TEXT,
 
-  -- blog: i18n markdown {"id": "# ...", "en": "# ..."}
+  -- blog: i18n markdown {"id-ID": "# ...", "en-US": "# ..."}
   body_md JSONB,
   -- academy: ordered array of blocks (text fields inside blocks are i18n)
   blocks JSONB,

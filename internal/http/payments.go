@@ -205,9 +205,9 @@ func (h *plusHandler) checkout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
-	itemName := name["id"]
+	itemName := name["id-ID"]
 	if itemName == "" {
-		itemName = name["en"]
+		itemName = name["en-US"]
 	}
 	requestBody := snapRequest{
 		TransactionDetails: snapTransactionDetails{

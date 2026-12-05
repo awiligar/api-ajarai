@@ -11,7 +11,7 @@ CREATE TABLE users (
   bio TEXT,
   country_code TEXT,
   timezone TEXT,
-  locale TEXT NOT NULL DEFAULT 'id',
+  locale TEXT NOT NULL DEFAULT 'id-ID',
 
   -- tech links (stored as handles/URLs, not verified)
   github_username TEXT,
@@ -25,7 +25,7 @@ CREATE TABLE users (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
 
   CONSTRAINT users_role_chk CHECK (role IN ('user', 'admin')),
-  CONSTRAINT users_locale_chk CHECK (locale IN ('id', 'en')),
+  CONSTRAINT users_locale_chk CHECK (locale IN ('id-ID', 'en-US')),
   CONSTRAINT users_email_lower_chk CHECK (email = lower(email)),
   CONSTRAINT users_bio_len_chk CHECK (bio IS NULL OR char_length(bio) <= 500),
   CONSTRAINT users_country_chk CHECK (country_code IS NULL OR country_code ~ '^[A-Z]{2}$'),

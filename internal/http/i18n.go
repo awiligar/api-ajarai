@@ -3,12 +3,12 @@ package http
 import "strings"
 
 type I18n struct {
-	ID string `json:"id"`
-	EN string `json:"en"`
+	Indonesian string `json:"id-ID"`
+	English    string `json:"en-US"`
 }
 
 func (value I18n) valid() bool {
-	return strings.TrimSpace(value.ID) != "" && strings.TrimSpace(value.EN) != ""
+	return strings.TrimSpace(value.Indonesian) != "" && strings.TrimSpace(value.English) != ""
 }
 
 func validI18nItems(values []I18n) bool {
@@ -18,4 +18,10 @@ func validI18nItems(values []I18n) bool {
 		}
 	}
 	return true
+}
+
+func validI18n(value map[string]string) bool {
+	return value != nil &&
+		strings.TrimSpace(value["id-ID"]) != "" &&
+		strings.TrimSpace(value["en-US"]) != ""
 }
