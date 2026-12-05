@@ -49,7 +49,7 @@ func (h *planHandler) list(w http.ResponseWriter, r *http.Request) {
 	plans, err := db.New(h.pool).ListPlans(r.Context())
 	if err != nil {
 		log.Printf("list admin plans failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list plans")
+		writeError(w, http.StatusInternalServerError, "plans-list-failed")
 		return
 	}
 	response := make([]planResponse, 0, len(plans))
@@ -57,12 +57,12 @@ func (h *planHandler) list(w http.ResponseWriter, r *http.Request) {
 		item, err := toPlanResponse(plan)
 		if err != nil {
 			log.Printf("decode plan %q failed: %v", plan.Code, err)
-			writeError(w, http.StatusInternalServerError, "could not list plans")
+			writeError(w, http.StatusInternalServerError, "plans-list-failed")
 			return
 		}
 		response = append(response, item)
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "plans-listed", response)
 }
 
 func (h *planHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -72,27 +72,27 @@ func (h *planHandler) get(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := db.New(h.pool).GetPlanByID(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "plan not found")
+		writeError(w, http.StatusNotFound, "plan-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get admin plan failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get plan")
+		writeError(w, http.StatusInternalServerError, "plan-get-failed")
 		return
 	}
 	response, err := toPlanResponse(plan)
 	if err != nil {
 		log.Printf("decode plan %q failed: %v", plan.Code, err)
-		writeError(w, http.StatusInternalServerError, "could not get plan")
+		writeError(w, http.StatusInternalServerError, "plan-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "plan-retrieved", response)
 }
 
 func (h *planHandler) create(w http.ResponseWriter, r *http.Request) {
 	var request planRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	params, ok := validatePlanRequest(w, request)
@@ -101,7 +101,7 @@ func (h *planHandler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	name, err := json.Marshal(params.Name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid name")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return
 	}
 	plan, err := db.New(h.pool).CreatePlan(r.Context(), db.CreatePlanParams{
@@ -112,21 +112,21 @@ func (h *planHandler) create(w http.ResponseWriter, r *http.Request) {
 		IsActive:     *params.IsActive,
 	})
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "plan code already exists")
+		writeError(w, http.StatusConflict, "plan-code-conflict")
 		return
 	}
 	if err != nil {
 		log.Printf("create plan failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create plan")
+		writeError(w, http.StatusInternalServerError, "plan-create-failed")
 		return
 	}
 	response, err := toPlanResponse(plan)
 	if err != nil {
 		log.Printf("decode created plan %q failed: %v", plan.Code, err)
-		writeError(w, http.StatusInternalServerError, "could not create plan")
+		writeError(w, http.StatusInternalServerError, "plan-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, response)
+	writeJSON(w, http.StatusCreated, "plan-created", response)
 }
 
 func (h *planHandler) update(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +147,7 @@ func (h *planHandler) update(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin plan update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -155,29 +155,29 @@ func (h *planHandler) update(w http.ResponseWriter, r *http.Request) {
 	queries := db.New(tx)
 	current, err := queries.GetPlanForUpdate(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "plan not found")
+		writeError(w, http.StatusNotFound, "plan-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get plan before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
 	currentRequest, err := planToRequest(current)
 	if err != nil {
 		log.Printf("decode plan before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
 	merged, err := mergePatch(currentRequest, patch)
 	if err != nil {
 		log.Printf("merge plan patch failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
 	var request planRequest
 	if err := json.Unmarshal(merged, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	params, ok := validatePlanRequest(w, request)
@@ -186,7 +186,7 @@ func (h *planHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	name, err := json.Marshal(params.Name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid name")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return
 	}
 
@@ -199,21 +199,21 @@ func (h *planHandler) update(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Printf("update plan failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit plan update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
 	response, err := toPlanResponse(plan)
 	if err != nil {
 		log.Printf("decode updated plan %q failed: %v", plan.Code, err)
-		writeError(w, http.StatusInternalServerError, "could not update plan")
+		writeError(w, http.StatusInternalServerError, "plan-update-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "plan-updated", response)
 }
 
 func (h *planHandler) delete(w http.ResponseWriter, r *http.Request) {
@@ -224,11 +224,11 @@ func (h *planHandler) delete(w http.ResponseWriter, r *http.Request) {
 	rows, err := db.New(h.pool).DeactivatePlan(r.Context(), id)
 	if err != nil {
 		log.Printf("deactivate plan failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not deactivate plan")
+		writeError(w, http.StatusInternalServerError, "plan-deactivate-failed")
 		return
 	}
 	if rows == 0 {
-		writeError(w, http.StatusNotFound, "plan not found")
+		writeError(w, http.StatusNotFound, "plan-not-found")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -237,19 +237,19 @@ func (h *planHandler) delete(w http.ResponseWriter, r *http.Request) {
 func validatePlanRequest(w http.ResponseWriter, request planRequest) (planRequest, bool) {
 	request.Code = strings.ToLower(strings.TrimSpace(request.Code))
 	if !planCodePattern.MatchString(request.Code) {
-		writeError(w, http.StatusBadRequest, "invalid code")
+		writeError(w, http.StatusBadRequest, "invalid-code")
 		return planRequest{}, false
 	}
 	if !validI18n(request.Name) {
-		writeError(w, http.StatusBadRequest, "name must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return planRequest{}, false
 	}
 	if request.PriceIDR <= 0 {
-		writeError(w, http.StatusBadRequest, "price_idr must be greater than zero")
+		writeError(w, http.StatusBadRequest, "invalid-price")
 		return planRequest{}, false
 	}
 	if request.DurationDays != nil && *request.DurationDays <= 0 {
-		writeError(w, http.StatusBadRequest, "duration_days must be greater than zero or null")
+		writeError(w, http.StatusBadRequest, "invalid-duration-days")
 		return planRequest{}, false
 	}
 	if request.IsActive == nil {
@@ -262,7 +262,7 @@ func validatePlanRequest(w http.ResponseWriter, request planRequest) (planReques
 func planIDFromRequest(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	var id pgtype.UUID
 	if err := id.Scan(chi.URLParam(r, "planID")); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid plan id")
+		writeError(w, http.StatusBadRequest, "invalid-plan-id")
 		return pgtype.UUID{}, false
 	}
 	return id, true

@@ -66,7 +66,7 @@ func newJobHandler(pool *pgxpool.Pool) *jobHandler {
 func (h *jobHandler) listPublic(w http.ResponseWriter, r *http.Request) {
 	tagSlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tag")))
 	if tagSlug != "" && !slugPattern.MatchString(tagSlug) {
-		writeError(w, http.StatusBadRequest, "invalid tag")
+		writeError(w, http.StatusBadRequest, "invalid-tag")
 		return
 	}
 	tagFilter := pgtype.Text{}
@@ -76,7 +76,7 @@ func (h *jobHandler) listPublic(w http.ResponseWriter, r *http.Request) {
 	jobs, err := db.New(h.pool).ListPublicJobs(r.Context(), tagFilter)
 	if err != nil {
 		log.Printf("list active jobs failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list jobs")
+		writeError(w, http.StatusInternalServerError, "jobs-list-failed")
 		return
 	}
 	h.writeList(w, r, jobs)
@@ -86,7 +86,7 @@ func (h *jobHandler) listAdmin(w http.ResponseWriter, r *http.Request) {
 	jobs, err := db.New(h.pool).ListJobs(r.Context())
 	if err != nil {
 		log.Printf("list jobs failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list jobs")
+		writeError(w, http.StatusInternalServerError, "jobs-list-failed")
 		return
 	}
 	h.writeList(w, r, jobs)
@@ -96,7 +96,7 @@ func (h *jobHandler) writeList(w http.ResponseWriter, r *http.Request, jobs []db
 	tagsByJob, err := h.listJobTagsByIDs(r, jobs)
 	if err != nil {
 		log.Printf("list job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list jobs")
+		writeError(w, http.StatusInternalServerError, "jobs-list-failed")
 		return
 	}
 	response := make([]jobResponse, 0, len(jobs))
@@ -104,82 +104,82 @@ func (h *jobHandler) writeList(w http.ResponseWriter, r *http.Request, jobs []db
 		item, err := toJobResponse(job, tagsByJob[job.ID.String()])
 		if err != nil {
 			log.Printf("decode job response %q failed: %v", job.Slug, err)
-			writeError(w, http.StatusInternalServerError, "could not list jobs")
+			writeError(w, http.StatusInternalServerError, "jobs-list-failed")
 			return
 		}
 		response = append(response, item)
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "jobs-listed", response)
 }
 
 func (h *jobHandler) getPublic(w http.ResponseWriter, r *http.Request) {
 	job, err := db.New(h.pool).GetPublicJobBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "job not found")
+		writeError(w, http.StatusNotFound, "job-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get active job failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
 	tags, err := db.New(h.pool).ListJobTagsByJobID(r.Context(), job.ID)
 	if err != nil {
 		log.Printf("list job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
 	responseTags, err := toJobTagResponses(tags)
 	if err != nil {
 		log.Printf("decode job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
 	response, err := toJobResponse(job, responseTags)
 	if err != nil {
 		log.Printf("decode job response %q failed: %v", job.Slug, err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "job-retrieved", response)
 }
 
 func (h *jobHandler) getAdmin(w http.ResponseWriter, r *http.Request) {
 	job, err := db.New(h.pool).GetJobBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "job not found")
+		writeError(w, http.StatusNotFound, "job-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get job failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
 	tags, err := db.New(h.pool).ListJobTagsByJobID(r.Context(), job.ID)
 	if err != nil {
 		log.Printf("list job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
 	responseTags, err := toJobTagResponses(tags)
 	if err != nil {
 		log.Printf("decode job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
 	response, err := toJobResponse(job, responseTags)
 	if err != nil {
 		log.Printf("decode job response %q failed: %v", job.Slug, err)
-		writeError(w, http.StatusInternalServerError, "could not get job")
+		writeError(w, http.StatusInternalServerError, "job-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "job-retrieved", response)
 }
 
 func (h *jobHandler) create(w http.ResponseWriter, r *http.Request) {
 	var request jobRequest
 	if err := decodeJSONLimit(w, r, &request, 1<<20); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	params, tagSlugs, ok := validateJobRequest(w, request)
@@ -190,7 +190,7 @@ func (h *jobHandler) create(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin job creation failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -208,16 +208,16 @@ func (h *jobHandler) create(w http.ResponseWriter, r *http.Request) {
 
 	job, err := queries.CreateJob(r.Context(), params)
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "job slug already exists")
+		writeError(w, http.StatusConflict, "job-slug-conflict")
 		return
 	}
 	if isForeignKeyViolation(err) {
-		writeError(w, http.StatusBadRequest, "platform_id or work_type is invalid")
+		writeError(w, http.StatusBadRequest, "invalid-platform-work-type")
 		return
 	}
 	if err != nil {
 		log.Printf("create job failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
 	if err := queries.CreateJobTags(r.Context(), db.CreateJobTagsParams{
@@ -225,33 +225,33 @@ func (h *jobHandler) create(w http.ResponseWriter, r *http.Request) {
 		TagSlugs: tagSlugs,
 	}); err != nil {
 		log.Printf("create job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
 	tagRows, err := queries.ListJobTagsByJobID(r.Context(), job.ID)
 	if err != nil {
 		log.Printf("list created job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
 	tags, err := toJobTagResponses(tagRows)
 	if err != nil {
 		log.Printf("decode created job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
 	response, err := toJobResponse(job, tags)
 	if err != nil {
 		log.Printf("decode created job response failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit job creation failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create job")
+		writeError(w, http.StatusInternalServerError, "job-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, response)
+	writeJSON(w, http.StatusCreated, "job-created", response)
 }
 
 func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
@@ -274,7 +274,7 @@ func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
 	if value, ok := patch["status"]; ok {
 		var status string
 		if err := json.Unmarshal(value, &status); err == nil && strings.TrimSpace(status) == "" {
-			writeError(w, http.StatusBadRequest, "status is required")
+			writeError(w, http.StatusBadRequest, "status-required")
 			return
 		}
 	}
@@ -282,7 +282,7 @@ func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin job update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -290,41 +290,41 @@ func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
 	queries := db.New(tx)
 	current, err := queries.GetJobForUpdate(r.Context(), oldSlug)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "job not found")
+		writeError(w, http.StatusNotFound, "job-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get job before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 
 	currentTagRows, err := queries.ListJobTagsByJobID(r.Context(), current.ID)
 	if err != nil {
 		log.Printf("get job tags before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	currentTags, err := toJobTagSlugs(currentTagRows)
 	if err != nil {
 		log.Printf("decode job tags before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	request, err := jobToRequest(current, currentTags)
 	if err != nil {
 		log.Printf("decode job before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	merged, err := mergePatch(request, patch)
 	if err != nil {
 		log.Printf("merge job patch failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	if err := json.Unmarshal(merged, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 
@@ -364,16 +364,16 @@ func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt:    params.ExpiresAt,
 	})
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "job slug already exists")
+		writeError(w, http.StatusConflict, "job-slug-conflict")
 		return
 	}
 	if isForeignKeyViolation(err) {
-		writeError(w, http.StatusBadRequest, "platform_id or work_type is invalid")
+		writeError(w, http.StatusBadRequest, "invalid-platform-work-type")
 		return
 	}
 	if err != nil {
 		log.Printf("update job failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	if _, updatesTags := patch["tags"]; updatesTags {
@@ -382,7 +382,7 @@ func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
 			TagSlugs: tagSlugs,
 		}); err != nil {
 			log.Printf("delete outdated job tags failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not update job")
+			writeError(w, http.StatusInternalServerError, "job-update-failed")
 			return
 		}
 		if err := queries.CreateJobTags(r.Context(), db.CreateJobTagsParams{
@@ -390,50 +390,50 @@ func (h *jobHandler) update(w http.ResponseWriter, r *http.Request) {
 			TagSlugs: tagSlugs,
 		}); err != nil {
 			log.Printf("create updated job tags failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not update job")
+			writeError(w, http.StatusInternalServerError, "job-update-failed")
 			return
 		}
 	}
 	tagRows, err := queries.ListJobTagsByJobID(r.Context(), job.ID)
 	if err != nil {
 		log.Printf("list updated job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	tags, err := toJobTagResponses(tagRows)
 	if err != nil {
 		log.Printf("decode updated job tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	response, err := toJobResponse(job, tags)
 	if err != nil {
 		log.Printf("decode updated job response failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit job update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update job")
+		writeError(w, http.StatusInternalServerError, "job-update-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "job-updated", response)
 }
 
 func (h *jobHandler) delete(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	if _, err := db.New(h.pool).GetJobBySlug(r.Context(), slug); errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "job not found")
+		writeError(w, http.StatusNotFound, "job-not-found")
 		return
 	} else if err != nil {
 		log.Printf("get job before delete failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not delete job")
+		writeError(w, http.StatusInternalServerError, "job-delete-failed")
 		return
 	}
 
 	if err := db.New(h.pool).DeleteJob(r.Context(), slug); err != nil {
 		log.Printf("delete job failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not delete job")
+		writeError(w, http.StatusInternalServerError, "job-delete-failed")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -464,78 +464,78 @@ func validateJobRequest(w http.ResponseWriter, request jobRequest) (db.CreateJob
 	}
 
 	if !slugPattern.MatchString(request.Slug) {
-		writeError(w, http.StatusBadRequest, "invalid slug")
+		writeError(w, http.StatusBadRequest, "invalid-slug")
 		return db.CreateJobParams{}, nil, false
 	}
 	if strings.TrimSpace(request.PlatformID) == "" {
-		writeError(w, http.StatusBadRequest, "platform_id is required")
+		writeError(w, http.StatusBadRequest, "platform-id-required")
 		return db.CreateJobParams{}, nil, false
 	}
 	var platformID pgtype.UUID
 	if err := platformID.Scan(strings.TrimSpace(request.PlatformID)); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid platform_id")
+		writeError(w, http.StatusBadRequest, "invalid-platform-id")
 		return db.CreateJobParams{}, nil, false
 	}
 	if !request.Title.valid() {
-		writeError(w, http.StatusBadRequest, "title must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-title")
 		return db.CreateJobParams{}, nil, false
 	}
 	if !request.About.valid() {
-		writeError(w, http.StatusBadRequest, "about must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-about")
 		return db.CreateJobParams{}, nil, false
 	}
 	if !validI18nItems(request.Requirements) {
-		writeError(w, http.StatusBadRequest, "each requirement must contain non-empty id and en")
+		writeError(w, http.StatusBadRequest, "invalid-requirements")
 		return db.CreateJobParams{}, nil, false
 	}
 	for _, tag := range request.Tags {
 		if !slugPattern.MatchString(tag) {
-			writeError(w, http.StatusBadRequest, "invalid tag slug")
+			writeError(w, http.StatusBadRequest, "invalid-tag-slug")
 			return db.CreateJobParams{}, nil, false
 		}
 	}
 	if request.WorkType == "" {
-		writeError(w, http.StatusBadRequest, "work_type is required")
+		writeError(w, http.StatusBadRequest, "work-type-required")
 		return db.CreateJobParams{}, nil, false
 	}
 	if request.Status != "draft" && request.Status != "active" && request.Status != "closed" {
-		writeError(w, http.StatusBadRequest, "status must be draft, active, or closed")
+		writeError(w, http.StatusBadRequest, "invalid-status")
 		return db.CreateJobParams{}, nil, false
 	}
 	if request.PayUnit != nil && *request.PayUnit != "" &&
 		*request.PayUnit != "hour" && *request.PayUnit != "task" &&
 		*request.PayUnit != "month" && *request.PayUnit != "project" {
-		writeError(w, http.StatusBadRequest, "pay_unit must be hour, task, month, or project")
+		writeError(w, http.StatusBadRequest, "invalid-pay-unit")
 		return db.CreateJobParams{}, nil, false
 	}
 	if request.PayMin != nil && request.PayMax != nil && *request.PayMax < *request.PayMin {
-		writeError(w, http.StatusBadRequest, "pay_max must be greater than or equal to pay_min")
+		writeError(w, http.StatusBadRequest, "invalid-pay-range")
 		return db.CreateJobParams{}, nil, false
 	}
 
 	title, err := json.Marshal(request.Title)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid title")
+		writeError(w, http.StatusBadRequest, "invalid-title")
 		return db.CreateJobParams{}, nil, false
 	}
 	about, err := json.Marshal(request.About)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid about")
+		writeError(w, http.StatusBadRequest, "invalid-about")
 		return db.CreateJobParams{}, nil, false
 	}
 	requirements, err := json.Marshal(request.Requirements)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid requirements")
+		writeError(w, http.StatusBadRequest, "invalid-requirements")
 		return db.CreateJobParams{}, nil, false
 	}
 	payMin, ok := numericValue(request.PayMin)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "pay_min must be a non-negative amount with at most two decimal places")
+		writeError(w, http.StatusBadRequest, "invalid-pay-min")
 		return db.CreateJobParams{}, nil, false
 	}
 	payMax, ok := numericValue(request.PayMax)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "pay_max must be a non-negative amount with at most two decimal places")
+		writeError(w, http.StatusBadRequest, "invalid-pay-max")
 		return db.CreateJobParams{}, nil, false
 	}
 	payUnit := textValue(request.PayUnit)

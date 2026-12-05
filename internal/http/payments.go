@@ -108,7 +108,7 @@ func (h *plusHandler) listPlans(w http.ResponseWriter, r *http.Request) {
 	plans, err := db.New(h.pool).ListActivePlans(r.Context())
 	if err != nil {
 		log.Printf("list plans failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list plans")
+		writeError(w, http.StatusInternalServerError, "plans-list-failed")
 		return
 	}
 
@@ -117,7 +117,7 @@ func (h *plusHandler) listPlans(w http.ResponseWriter, r *http.Request) {
 		name, err := i18nMap(plan.Name)
 		if err != nil {
 			log.Printf("decode plan name failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not list plans")
+			writeError(w, http.StatusInternalServerError, "plans-list-failed")
 			return
 		}
 		items = append(items, map[string]any{
@@ -129,52 +129,52 @@ func (h *plusHandler) listPlans(w http.ResponseWriter, r *http.Request) {
 			"created_at":    timestamptzString(plan.CreatedAt),
 		})
 	}
-	writeJSON(w, http.StatusOK, items)
+	writeJSON(w, http.StatusOK, "plans-listed", items)
 }
 
 func (h *plusHandler) checkout(w http.ResponseWriter, r *http.Request) {
 	userID, ok := authenticatedUserID(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+		writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 		return
 	}
 	var request checkoutRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	request.PlanCode = strings.TrimSpace(request.PlanCode)
 	if request.PlanCode == "" {
-		writeError(w, http.StatusBadRequest, "plan_code is required")
+		writeError(w, http.StatusBadRequest, "plan-code-required")
 		return
 	}
 	if h.cfg.MidtransServerKey == "" {
-		writeError(w, http.StatusServiceUnavailable, "payment provider is not configured")
+		writeError(w, http.StatusServiceUnavailable, "payment-unavailable")
 		return
 	}
 
 	queries := db.New(h.pool)
 	plan, err := queries.GetActivePlanByCode(r.Context(), request.PlanCode)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "plan not found")
+		writeError(w, http.StatusNotFound, "plan-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get active plan failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
 	user, err := queries.GetCheckoutUser(r.Context(), userID)
 	if err != nil {
 		log.Printf("get checkout user failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
 
 	orderID, err := newUUID()
 	if err != nil {
 		log.Printf("generate order id failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
 	orderExpiresAt := time.Now().Add(time.Duration(h.cfg.MidtransExpiryDuration) * midtransExpiryDuration(h.cfg.MidtransExpiryUnit))
@@ -187,7 +187,7 @@ func (h *plusHandler) checkout(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Printf("create order failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
 	if err := queries.SetOrderProviderRef(r.Context(), db.SetOrderProviderRefParams{
@@ -195,14 +195,14 @@ func (h *plusHandler) checkout(w http.ResponseWriter, r *http.Request) {
 		ProviderRef: pgtype.Text{String: order.ID.String(), Valid: true},
 	}); err != nil {
 		log.Printf("set order provider ref failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
 
 	name, err := i18nMap(plan.Name)
 	if err != nil {
 		log.Printf("decode plan name failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		writeError(w, http.StatusInternalServerError, "checkout-create-failed")
 		return
 	}
 	itemName := name["id"]
@@ -246,10 +246,10 @@ func (h *plusHandler) checkout(w http.ResponseWriter, r *http.Request) {
 		}); statusErr != nil {
 			log.Printf("mark failed checkout order failed: %v", statusErr)
 		}
-		writeError(w, http.StatusBadGateway, "could not create payment transaction")
+		writeError(w, http.StatusBadGateway, "payment-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	writeJSON(w, http.StatusCreated, "checkout-created", map[string]any{
 		"order_id":     order.ID.String(),
 		"status":       "pending",
 		"amount_idr":   plan.PriceIdr,
@@ -262,20 +262,20 @@ func (h *plusHandler) checkout(w http.ResponseWriter, r *http.Request) {
 func (h *plusHandler) membership(w http.ResponseWriter, r *http.Request) {
 	userID, ok := authenticatedUserID(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+		writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 		return
 	}
 	membership, err := db.New(h.pool).GetActiveMembership(r.Context(), userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeJSON(w, http.StatusOK, map[string]any{"is_plus": false})
+		writeJSON(w, http.StatusOK, "membership-retrieved", map[string]any{"is_plus": false})
 		return
 	}
 	if err != nil {
 		log.Printf("get active membership failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get membership")
+		writeError(w, http.StatusInternalServerError, "membership-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, "membership-retrieved", map[string]any{
 		"is_plus":   true,
 		"id":        membership.ID.String(),
 		"source":    membership.Source,
@@ -287,12 +287,12 @@ func (h *plusHandler) membership(w http.ResponseWriter, r *http.Request) {
 func (h *plusHandler) order(w http.ResponseWriter, r *http.Request) {
 	userID, ok := authenticatedUserID(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+		writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 		return
 	}
 	var orderID pgtype.UUID
 	if err := orderID.Scan(chi.URLParam(r, "orderID")); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid order id")
+		writeError(w, http.StatusBadRequest, "invalid-order-id")
 		return
 	}
 
@@ -301,22 +301,22 @@ func (h *plusHandler) order(w http.ResponseWriter, r *http.Request) {
 		UserID: userID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "order not found")
+		writeError(w, http.StatusNotFound, "order-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get order for user failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get order")
+		writeError(w, http.StatusInternalServerError, "order-get-failed")
 		return
 	}
 	planName, err := i18nMap(order.PlanName)
 	if err != nil {
 		log.Printf("decode order plan name failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get order")
+		writeError(w, http.StatusInternalServerError, "order-get-failed")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, plusOrderResponse{
+	writeJSON(w, http.StatusOK, "order-retrieved", plusOrderResponse{
 		OrderID:   order.ID.String(),
 		Status:    order.Status,
 		AmountIDR: order.AmountIdr,
@@ -332,29 +332,29 @@ func (h *plusHandler) order(w http.ResponseWriter, r *http.Request) {
 
 func (h *plusHandler) webhook(w http.ResponseWriter, r *http.Request) {
 	if h.cfg.MidtransSignatureSecret == "" {
-		writeError(w, http.StatusServiceUnavailable, "payment provider is not configured")
+		writeError(w, http.StatusServiceUnavailable, "payment-unavailable")
 		return
 	}
 	var notification midtransNotification
 	if err := decodeWebhookJSON(w, r, &notification); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid notification")
+		writeError(w, http.StatusBadRequest, "invalid-notification")
 		return
 	}
 
 	expectedSignature := sha512Sum(notification.OrderID + notification.StatusCode + notification.GrossAmount + h.cfg.MidtransSignatureSecret)
 	if subtle.ConstantTimeCompare([]byte(expectedSignature), []byte(notification.SignatureKey)) != 1 {
-		writeError(w, http.StatusUnauthorized, "invalid notification signature")
+		writeError(w, http.StatusUnauthorized, "invalid-signature")
 		return
 	}
 	if notification.OrderID == "" {
-		writeError(w, http.StatusBadRequest, "invalid notification")
+		writeError(w, http.StatusBadRequest, "invalid-notification")
 		return
 	}
 
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin payment webhook transaction failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not process notification")
+		writeError(w, http.StatusInternalServerError, "notification-process-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -365,24 +365,24 @@ func (h *plusHandler) webhook(w http.ResponseWriter, r *http.Request) {
 		Valid:  true,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored"})
+		writeJSON(w, http.StatusOK, "notification-ignored", nil)
 		return
 	}
 	if err != nil {
 		log.Printf("get order for Midtrans notification failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not process notification")
+		writeError(w, http.StatusInternalServerError, "notification-process-failed")
 		return
 	}
 	if !midtransAmountMatches(notification.GrossAmount, order.AmountIdr) {
 		log.Printf("Midtrans notification amount mismatch for order %s", notification.OrderID)
-		writeError(w, http.StatusBadRequest, "invalid notification")
+		writeError(w, http.StatusBadRequest, "invalid-notification")
 		return
 	}
 
 	eventID := notification.OrderID + ":" + notification.StatusCode + ":" + notification.GrossAmount + ":" + notification.TransactionStatus
 	payload, err := json.Marshal(notification)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not process notification")
+		writeError(w, http.StatusInternalServerError, "notification-process-failed")
 		return
 	}
 	if err := queries.CreatePaymentEvent(r.Context(), db.CreatePaymentEventParams{
@@ -391,7 +391,7 @@ func (h *plusHandler) webhook(w http.ResponseWriter, r *http.Request) {
 		Payload: payload,
 	}); err != nil {
 		log.Printf("create payment event failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not process notification")
+		writeError(w, http.StatusInternalServerError, "notification-process-failed")
 		return
 	}
 
@@ -402,39 +402,39 @@ func (h *plusHandler) webhook(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Printf("update order status failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not process notification")
+		writeError(w, http.StatusInternalServerError, "notification-process-failed")
 		return
 	}
 	if rowsAffected == 0 {
 		if err := tx.Commit(r.Context()); err != nil {
 			log.Printf("commit ignored payment notification failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not process notification")
+			writeError(w, http.StatusInternalServerError, "notification-process-failed")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored"})
+		writeJSON(w, http.StatusOK, "notification-ignored", nil)
 		return
 	}
 	switch orderStatus {
 	case "paid":
 		if err := queries.CreateMembershipFromOrder(r.Context(), order.ID); err != nil {
 			log.Printf("create membership from order failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not process notification")
+			writeError(w, http.StatusInternalServerError, "notification-process-failed")
 			return
 		}
 	case "refunded", "failed", "expired":
 		if err := queries.RevokeMembershipByOrder(r.Context(), order.ID); err != nil {
 			log.Printf("revoke membership failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not process notification")
+			writeError(w, http.StatusInternalServerError, "notification-process-failed")
 			return
 		}
 	}
 
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit payment webhook transaction failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not process notification")
+		writeError(w, http.StatusInternalServerError, "notification-process-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, "notification-processed", nil)
 }
 
 func (h *plusHandler) createSnapTransaction(ctx context.Context, body snapRequest) (snapResponse, int, error) {
