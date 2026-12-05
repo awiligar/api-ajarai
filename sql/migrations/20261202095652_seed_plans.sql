@@ -5,14 +5,14 @@ VALUES
   (
     '00000000-0000-4000-8000-000000000001',
     'plus_monthly',
-    '{"id":"Plus bulanan","en":"Plus monthly"}',
+    '{"id-ID":"Plus bulanan","en-US":"Plus monthly"}',
     29000,
     30
   ),
   (
     '00000000-0000-4000-8000-000000000002',
     'plus_yearly',
-    '{"id":"Plus tahunan","en":"Plus yearly"}',
+    '{"id-ID":"Plus tahunan","en-US":"Plus yearly"}',
     199000,
     365
   );

@@ -8,10 +8,13 @@ LANGUAGE SQL IMMUTABLE STRICT AS $$
       SELECT 1
       FROM jsonb_array_elements(v) AS elements(item)
       WHERE jsonb_typeof(item) IS DISTINCT FROM 'object'
-        OR jsonb_typeof(item -> 'id') IS DISTINCT FROM 'string'
-        OR btrim(item ->> 'id') IS NULL OR btrim(item ->> 'id') = ''
-        OR jsonb_typeof(item -> 'en') IS DISTINCT FROM 'string'
-        OR btrim(item ->> 'en') IS NULL OR btrim(item ->> 'en') = ''
+        OR jsonb_object_length(item) IS DISTINCT FROM 2
+        OR NOT (item ? 'id-ID')
+        OR NOT (item ? 'en-US')
+        OR jsonb_typeof(item -> 'id-ID') IS DISTINCT FROM 'string'
+        OR btrim(item ->> 'id-ID') IS NULL OR btrim(item ->> 'id-ID') = ''
+        OR jsonb_typeof(item -> 'en-US') IS DISTINCT FROM 'string'
+        OR btrim(item ->> 'en-US') IS NULL OR btrim(item ->> 'en-US') = ''
     )
   END
 $$;
@@ -77,7 +80,7 @@ CREATE INDEX idx_job_tags_tag_id ON job_tags (tag_id, job_id);
 INSERT INTO tags (slug, name)
 VALUES (
   'no-degree',
-  '{"id":"Tidak memerlukan gelar","en":"No degree required"}'::jsonb
+  '{"id-ID":"Tidak memerlukan gelar","en-US":"No degree required"}'::jsonb
 );
 
 ALTER TABLE referral_clicks

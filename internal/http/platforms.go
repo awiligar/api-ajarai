@@ -629,12 +629,6 @@ func validatePlatformRequest(w http.ResponseWriter, request platformRequest) (db
 	}, normalizeWorkTypes(request.WorkTypes), true
 }
 
-func validI18n(value map[string]string) bool {
-	return value != nil &&
-		strings.TrimSpace(value["id"]) != "" &&
-		strings.TrimSpace(value["en"]) != ""
-}
-
 func normalizeWorkTypes(values []string) []string {
 	if values == nil {
 		return []string{}

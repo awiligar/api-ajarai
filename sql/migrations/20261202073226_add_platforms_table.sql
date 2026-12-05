@@ -1,10 +1,17 @@
 -- +goose Up
 
--- Reusable i18n guard: {"id": "...", "en": "..."}
+-- Reusable i18n guard: {"id-ID": "...", "en-US": "..."}
 -- +goose StatementBegin
 CREATE FUNCTION is_i18n (v JSONB) RETURNS BOOLEAN
 LANGUAGE SQL IMMUTABLE STRICT AS $$
-  SELECT jsonb_typeof(v) = 'object' AND v ? 'id' AND v ? 'en'
+  SELECT jsonb_typeof(v) = 'object'
+    AND jsonb_object_length(v) = 2
+    AND v ? 'id-ID'
+    AND v ? 'en-US'
+    AND jsonb_typeof(v -> 'id-ID') = 'string'
+    AND btrim(v ->> 'id-ID') <> ''
+    AND jsonb_typeof(v -> 'en-US') = 'string'
+    AND btrim(v ->> 'en-US') <> ''
 $$;
 -- +goose StatementEnd
 
@@ -71,8 +78,9 @@ CREATE TABLE referral_clicks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
   platform_id UUID NOT NULL REFERENCES platforms (id) ON DELETE CASCADE,
   user_id UUID REFERENCES users (id) ON DELETE SET NULL, -- NULL = anonymous
-  locale TEXT NOT NULL DEFAULT 'id',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+  locale TEXT NOT NULL DEFAULT 'id-ID',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+  CONSTRAINT referral_clicks_locale_chk CHECK (locale IN ('id-ID', 'en-US'))
 );
 
 CREATE INDEX idx_referral_clicks_platform ON referral_clicks (platform_id, created_at);
