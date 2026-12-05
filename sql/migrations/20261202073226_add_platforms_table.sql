@@ -4,14 +4,16 @@
 -- +goose StatementBegin
 CREATE FUNCTION is_i18n (v JSONB) RETURNS BOOLEAN
 LANGUAGE SQL IMMUTABLE STRICT AS $$
-  SELECT jsonb_typeof(v) = 'object'
-    AND jsonb_object_length(v) = 2
-    AND v ? 'id-ID'
-    AND v ? 'en-US'
-    AND jsonb_typeof(v -> 'id-ID') = 'string'
-    AND btrim(v ->> 'id-ID') <> ''
-    AND jsonb_typeof(v -> 'en-US') = 'string'
-    AND btrim(v ->> 'en-US') <> ''
+  SELECT CASE
+    WHEN jsonb_typeof(v) IS DISTINCT FROM 'object' THEN FALSE
+    WHEN (SELECT count(*) FROM jsonb_object_keys(v)) <> 2 THEN FALSE
+    ELSE v ? 'id-ID'
+      AND v ? 'en-US'
+      AND jsonb_typeof(v -> 'id-ID') = 'string'
+      AND btrim(v ->> 'id-ID') <> ''
+      AND jsonb_typeof(v -> 'en-US') = 'string'
+      AND btrim(v ->> 'en-US') <> ''
+  END
 $$;
 -- +goose StatementEnd
 
