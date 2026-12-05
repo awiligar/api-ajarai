@@ -94,22 +94,22 @@ func requireAdmin(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sessionToken, _ := sessionTokenFromRequest(r)
 			if !validToken(sessionToken) {
-				writeError(w, http.StatusUnauthorized, "not signed in")
+				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
 
 			user, err := db.New(pool).GetUserBySessionTokenHash(r.Context(), hashToken(sessionToken))
 			if errors.Is(err, pgx.ErrNoRows) {
-				writeError(w, http.StatusUnauthorized, "not signed in")
+				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
 			if err != nil {
 				log.Printf("get admin user failed: %v", err)
-				writeError(w, http.StatusInternalServerError, "could not authorize request")
+				writeError(w, http.StatusInternalServerError, "authorization-failed")
 				return
 			}
 			if user.Role != "admin" {
-				writeError(w, http.StatusForbidden, "admin role required")
+				writeError(w, http.StatusForbidden, "admin-required")
 				return
 			}
 
@@ -128,7 +128,7 @@ func (h *platformHandler) listPublic(w http.ResponseWriter, r *http.Request) {
 	platforms, err := db.New(h.pool).ListActivePlatforms(r.Context())
 	if err != nil {
 		log.Printf("list platforms failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list platforms")
+		writeError(w, http.StatusInternalServerError, "platforms-list-failed")
 		return
 	}
 
@@ -139,7 +139,7 @@ func (h *platformHandler) listAdmin(w http.ResponseWriter, r *http.Request) {
 	platforms, err := db.New(h.pool).ListPlatforms(r.Context())
 	if err != nil {
 		log.Printf("list admin platforms failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list platforms")
+		writeError(w, http.StatusInternalServerError, "platforms-list-failed")
 		return
 	}
 
@@ -157,7 +157,7 @@ func (h *platformHandler) writeList(w http.ResponseWriter, r *http.Request, plat
 		workTypes, err := db.New(h.pool).ListPlatformWorkTypesByPlatformIDs(r.Context(), platformIDs)
 		if err != nil {
 			log.Printf("list platform work types failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not list platforms")
+			writeError(w, http.StatusInternalServerError, "platforms-list-failed")
 			return
 		}
 		for _, workType := range workTypes {
@@ -171,70 +171,70 @@ func (h *platformHandler) writeList(w http.ResponseWriter, r *http.Request, plat
 		item, err := toPlatformResponse(platform, workTypesByPlatform[platform.ID.String()])
 		if err != nil {
 			log.Printf("decode platform response failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not list platforms")
+			writeError(w, http.StatusInternalServerError, "platforms-list-failed")
 			return
 		}
 		response = append(response, item)
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "platforms-listed", response)
 }
 
 func (h *platformHandler) getPublic(w http.ResponseWriter, r *http.Request) {
 	platform, err := db.New(h.pool).GetActivePlatformBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get platform failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform")
+		writeError(w, http.StatusInternalServerError, "platform-get-failed")
 		return
 	}
 	workTypes, err := db.New(h.pool).ListPlatformWorkTypesByPlatformID(r.Context(), platform.ID)
 	if err != nil {
 		log.Printf("list platform work types failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform")
+		writeError(w, http.StatusInternalServerError, "platform-get-failed")
 		return
 	}
 	response, err := toPlatformResponse(platform, workTypes)
 	if err != nil {
 		log.Printf("decode platform response failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform")
+		writeError(w, http.StatusInternalServerError, "platform-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "platform-retrieved", response)
 }
 
 func (h *platformHandler) getAdmin(w http.ResponseWriter, r *http.Request) {
 	platform, err := db.New(h.pool).GetPlatformBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get admin platform failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform")
+		writeError(w, http.StatusInternalServerError, "platform-get-failed")
 		return
 	}
 	workTypes, err := db.New(h.pool).ListPlatformWorkTypesByPlatformID(r.Context(), platform.ID)
 	if err != nil {
 		log.Printf("list admin platform work types failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform")
+		writeError(w, http.StatusInternalServerError, "platform-get-failed")
 		return
 	}
 	response, err := toPlatformResponse(platform, workTypes)
 	if err != nil {
 		log.Printf("decode admin platform response failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform")
+		writeError(w, http.StatusInternalServerError, "platform-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "platform-retrieved", response)
 }
 
 func (h *platformHandler) create(w http.ResponseWriter, r *http.Request) {
 	var request platformRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	params, workTypes, ok := validatePlatformRequest(w, request)
@@ -245,7 +245,7 @@ func (h *platformHandler) create(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin platform creation failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create platform")
+		writeError(w, http.StatusInternalServerError, "platform-create-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -256,12 +256,12 @@ func (h *platformHandler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	platform, err := queries.CreatePlatform(r.Context(), params)
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "platform slug already exists")
+		writeError(w, http.StatusConflict, "platform-slug-conflict")
 		return
 	}
 	if err != nil {
 		log.Printf("create platform failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create platform")
+		writeError(w, http.StatusInternalServerError, "platform-create-failed")
 		return
 	}
 	if err := queries.CreatePlatformWorkTypes(r.Context(), db.CreatePlatformWorkTypesParams{
@@ -269,31 +269,31 @@ func (h *platformHandler) create(w http.ResponseWriter, r *http.Request) {
 		WorkTypeCodes: workTypes,
 	}); err != nil {
 		if isForeignKeyViolation(err) {
-			writeError(w, http.StatusBadRequest, "work_types contains an unknown work type")
+			writeError(w, http.StatusBadRequest, "unknown-work-type")
 			return
 		}
 		log.Printf("create platform work types failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create platform")
+		writeError(w, http.StatusInternalServerError, "platform-create-failed")
 		return
 	}
 	responseWorkTypes, err := queries.ListPlatformWorkTypesByPlatformID(r.Context(), platform.ID)
 	if err != nil {
 		log.Printf("list created platform work types failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create platform")
+		writeError(w, http.StatusInternalServerError, "platform-create-failed")
 		return
 	}
 	response, err := toPlatformResponse(platform, responseWorkTypes)
 	if err != nil {
 		log.Printf("decode created platform response failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create platform")
+		writeError(w, http.StatusInternalServerError, "platform-create-failed")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit platform creation failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create platform")
+		writeError(w, http.StatusInternalServerError, "platform-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, response)
+	writeJSON(w, http.StatusCreated, "platform-created", response)
 }
 
 func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +316,7 @@ func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
 	if value, ok := patch["status"]; ok {
 		var status string
 		if err := json.Unmarshal(value, &status); err == nil && strings.TrimSpace(status) == "" {
-			writeError(w, http.StatusBadRequest, "status is required")
+			writeError(w, http.StatusBadRequest, "status-required")
 			return
 		}
 	}
@@ -324,7 +324,7 @@ func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin platform update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -332,35 +332,35 @@ func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
 	queries := db.New(tx)
 	current, err := queries.GetPlatformForUpdate(r.Context(), oldSlug)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get platform before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 
 	currentWorkTypes, err := queries.ListPlatformWorkTypesByPlatformID(r.Context(), current.ID)
 	if err != nil {
 		log.Printf("get platform work types before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 	request, err := platformToRequest(current, currentWorkTypes)
 	if err != nil {
 		log.Printf("decode platform before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 	merged, err := mergePatch(request, patch)
 	if err != nil {
 		log.Printf("merge platform patch failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 	if err := json.Unmarshal(merged, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 
@@ -400,12 +400,12 @@ func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
 		SortOrder:            params.SortOrder,
 	})
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "platform slug already exists")
+		writeError(w, http.StatusConflict, "platform-slug-conflict")
 		return
 	}
 	if err != nil {
 		log.Printf("update platform failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 	responseWorkTypes := currentWorkTypes
@@ -415,11 +415,11 @@ func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
 			WorkTypeCodes: workTypes,
 		}); err != nil {
 			if isForeignKeyViolation(err) {
-				writeError(w, http.StatusConflict, "cannot remove a work type assigned to one of this platform's jobs")
+				writeError(w, http.StatusConflict, "work-type-in-use")
 				return
 			}
 			log.Printf("delete platform work types before update failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not update platform")
+			writeError(w, http.StatusInternalServerError, "platform-update-failed")
 			return
 		}
 		if err := queries.CreatePlatformWorkTypes(r.Context(), db.CreatePlatformWorkTypesParams{
@@ -427,32 +427,32 @@ func (h *platformHandler) update(w http.ResponseWriter, r *http.Request) {
 			WorkTypeCodes: workTypes,
 		}); err != nil {
 			if isForeignKeyViolation(err) {
-				writeError(w, http.StatusBadRequest, "work_types contains an unknown work type")
+				writeError(w, http.StatusBadRequest, "unknown-work-type")
 				return
 			}
 			log.Printf("create platform work types failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not update platform")
+			writeError(w, http.StatusInternalServerError, "platform-update-failed")
 			return
 		}
 		responseWorkTypes, err = queries.ListPlatformWorkTypesByPlatformID(r.Context(), platform.ID)
 		if err != nil {
 			log.Printf("list updated platform work types failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not update platform")
+			writeError(w, http.StatusInternalServerError, "platform-update-failed")
 			return
 		}
 	}
 	response, err := toPlatformResponse(platform, responseWorkTypes)
 	if err != nil {
 		log.Printf("decode updated platform response failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit platform update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update platform")
+		writeError(w, http.StatusInternalServerError, "platform-update-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "platform-updated", response)
 }
 
 func (h *platformHandler) delete(w http.ResponseWriter, r *http.Request) {
@@ -460,11 +460,11 @@ func (h *platformHandler) delete(w http.ResponseWriter, r *http.Request) {
 	rows, err := db.New(h.pool).HidePlatform(r.Context(), slug)
 	if err != nil {
 		log.Printf("hide platform failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not delete platform")
+		writeError(w, http.StatusInternalServerError, "platform-delete-failed")
 		return
 	}
 	if rows == 0 {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -485,38 +485,38 @@ func validatePlatformRequest(w http.ResponseWriter, request platformRequest) (db
 	}
 
 	if !slugPattern.MatchString(request.Slug) {
-		writeError(w, http.StatusBadRequest, "invalid slug")
+		writeError(w, http.StatusBadRequest, "invalid-slug")
 		return db.CreatePlatformParams{}, nil, false
 	}
 	if request.Name == "" {
-		writeError(w, http.StatusBadRequest, "name is required")
+		writeError(w, http.StatusBadRequest, "name-required")
 		return db.CreatePlatformParams{}, nil, false
 	}
 	if strings.TrimSpace(request.WebsiteURL) == "" {
-		writeError(w, http.StatusBadRequest, "website_url is required")
+		writeError(w, http.StatusBadRequest, "website-url-required")
 		return db.CreatePlatformParams{}, nil, false
 	}
 	if !validI18n(request.Tagline) {
-		writeError(w, http.StatusBadRequest, "tagline must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-tagline")
 		return db.CreatePlatformParams{}, nil, false
 	}
 	if !validI18n(request.Overview) {
-		writeError(w, http.StatusBadRequest, "overview must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-overview")
 		return db.CreatePlatformParams{}, nil, false
 	}
 	if request.Status != "draft" && request.Status != "active" && request.Status != "hidden" {
-		writeError(w, http.StatusBadRequest, "status must be draft, active, or hidden")
+		writeError(w, http.StatusBadRequest, "invalid-status")
 		return db.CreatePlatformParams{}, nil, false
 	}
 
 	tagline, err := json.Marshal(request.Tagline)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid tagline")
+		writeError(w, http.StatusBadRequest, "invalid-tagline")
 		return db.CreatePlatformParams{}, nil, false
 	}
 	overview, err := json.Marshal(request.Overview)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid overview")
+		writeError(w, http.StatusBadRequest, "invalid-overview")
 		return db.CreatePlatformParams{}, nil, false
 	}
 
@@ -531,20 +531,20 @@ func validatePlatformRequest(w http.ResponseWriter, request platformRequest) (db
 		if request.Rating.Source == "" || math.IsNaN(request.Rating.Score) ||
 			math.IsInf(request.Rating.Score, 0) || request.Rating.Score < 0 ||
 			request.Rating.Score > 5 {
-			writeError(w, http.StatusBadRequest, "rating requires a source and a score from 0 to 5")
+			writeError(w, http.StatusBadRequest, "invalid-rating")
 			return db.CreatePlatformParams{}, nil, false
 		}
 		var ok bool
 		ratingScore, ok = numericValue(&request.Rating.Score)
 		if !ok {
-			writeError(w, http.StatusBadRequest, "rating.score must have at most two decimal places")
+			writeError(w, http.StatusBadRequest, "invalid-rating-score")
 			return db.CreatePlatformParams{}, nil, false
 		}
 		ratingSource = textValue(&request.Rating.Source)
 		ratingURL = textValue(request.Rating.URL)
 		if request.Rating.ReviewCount != nil {
 			if *request.Rating.ReviewCount < 0 {
-				writeError(w, http.StatusBadRequest, "rating.review_count must not be negative")
+				writeError(w, http.StatusBadRequest, "invalid-review-count")
 				return db.CreatePlatformParams{}, nil, false
 			}
 			ratingReviewCount = pgtype.Int4{Int32: *request.Rating.ReviewCount, Valid: true}
@@ -552,7 +552,7 @@ func validatePlatformRequest(w http.ResponseWriter, request platformRequest) (db
 		var validDate bool
 		ratingAsOf, validDate = dateValue(request.Rating.AsOf)
 		if !validDate {
-			writeError(w, http.StatusBadRequest, "rating.as_of must be a date in YYYY-MM-DD format")
+			writeError(w, http.StatusBadRequest, "invalid-rating-date")
 			return db.CreatePlatformParams{}, nil, false
 		}
 	}
@@ -567,29 +567,29 @@ func validatePlatformRequest(w http.ResponseWriter, request platformRequest) (db
 		request.TypicalPay.Unit = strings.ToLower(strings.TrimSpace(request.TypicalPay.Unit))
 		if math.IsNaN(request.TypicalPay.Amount) || math.IsInf(request.TypicalPay.Amount, 0) ||
 			request.TypicalPay.Amount <= 0 {
-			writeError(w, http.StatusBadRequest, "typical_pay.amount must be greater than zero")
+			writeError(w, http.StatusBadRequest, "invalid-typical-pay-amount")
 			return db.CreatePlatformParams{}, nil, false
 		}
 		if !currencyPattern.MatchString(request.TypicalPay.Currency) {
-			writeError(w, http.StatusBadRequest, "typical_pay.currency must be a three-letter currency code")
+			writeError(w, http.StatusBadRequest, "invalid-currency")
 			return db.CreatePlatformParams{}, nil, false
 		}
 		if request.TypicalPay.Unit != "hour" && request.TypicalPay.Unit != "task" &&
 			request.TypicalPay.Unit != "month" && request.TypicalPay.Unit != "project" {
-			writeError(w, http.StatusBadRequest, "typical_pay.unit must be hour, task, month, or project")
+			writeError(w, http.StatusBadRequest, "invalid-typical-pay-unit")
 			return db.CreatePlatformParams{}, nil, false
 		}
 		var ok bool
 		typicalPayAmount, ok = numericValue(&request.TypicalPay.Amount)
 		if !ok {
-			writeError(w, http.StatusBadRequest, "typical_pay.amount must have at most two decimal places")
+			writeError(w, http.StatusBadRequest, "invalid-typical-pay-amount")
 			return db.CreatePlatformParams{}, nil, false
 		}
 		typicalPayCurrency = textValue(&request.TypicalPay.Currency)
 		typicalPayUnit = textValue(&request.TypicalPay.Unit)
 		if request.TypicalPay.SampleSize != nil {
 			if *request.TypicalPay.SampleSize <= 0 {
-				writeError(w, http.StatusBadRequest, "typical_pay.sample_size must be greater than zero")
+				writeError(w, http.StatusBadRequest, "invalid-sample-size")
 				return db.CreatePlatformParams{}, nil, false
 			}
 			typicalPaySampleSize = pgtype.Int4{Int32: *request.TypicalPay.SampleSize, Valid: true}
@@ -597,7 +597,7 @@ func validatePlatformRequest(w http.ResponseWriter, request platformRequest) (db
 		var validDate bool
 		typicalPayAsOf, validDate = dateValue(request.TypicalPay.AsOf)
 		if !validDate {
-			writeError(w, http.StatusBadRequest, "typical_pay.as_of must be a date in YYYY-MM-DD format")
+			writeError(w, http.StatusBadRequest, "invalid-typical-pay-date")
 			return db.CreatePlatformParams{}, nil, false
 		}
 	}

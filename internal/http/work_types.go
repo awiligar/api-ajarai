@@ -43,32 +43,32 @@ func newWorkTypeHandler(pool *pgxpool.Pool) *workTypeHandler {
 func (h *workTypeHandler) create(w http.ResponseWriter, r *http.Request) {
 	var request workTypeRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 
 	request.Code = strings.ToLower(strings.TrimSpace(request.Code))
 	if !workTypeCodePattern.MatchString(request.Code) {
-		writeError(w, http.StatusBadRequest, "invalid code")
+		writeError(w, http.StatusBadRequest, "invalid-code")
 		return
 	}
 	if !validI18n(request.Name) {
-		writeError(w, http.StatusBadRequest, "name must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return
 	}
 	if !validI18n(request.Description) {
-		writeError(w, http.StatusBadRequest, "description must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-description")
 		return
 	}
 
 	name, err := json.Marshal(request.Name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid name")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return
 	}
 	description, err := json.Marshal(request.Description)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid description")
+		writeError(w, http.StatusBadRequest, "invalid-description")
 		return
 	}
 
@@ -79,29 +79,29 @@ func (h *workTypeHandler) create(w http.ResponseWriter, r *http.Request) {
 		SortOrder:   request.SortOrder,
 	})
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "work type code already exists")
+		writeError(w, http.StatusConflict, "work-type-code-conflict")
 		return
 	}
 	if err != nil {
 		log.Printf("create work type failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create work type")
+		writeError(w, http.StatusInternalServerError, "work-type-create-failed")
 		return
 	}
 
 	response, err := toWorkTypeResponse(workType)
 	if err != nil {
 		log.Printf("decode created work type %q failed: %v", workType.Code, err)
-		writeError(w, http.StatusInternalServerError, "could not create work type")
+		writeError(w, http.StatusInternalServerError, "work-type-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, response)
+	writeJSON(w, http.StatusCreated, "work-type-created", response)
 }
 
 func (h *workTypeHandler) list(w http.ResponseWriter, r *http.Request) {
 	workTypes, err := db.New(h.pool).ListWorkTypes(r.Context())
 	if err != nil {
 		log.Printf("list work types failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list work types")
+		writeError(w, http.StatusInternalServerError, "work-types-list-failed")
 		return
 	}
 
@@ -110,12 +110,12 @@ func (h *workTypeHandler) list(w http.ResponseWriter, r *http.Request) {
 		item, err := toWorkTypeResponse(workType)
 		if err != nil {
 			log.Printf("decode work type %q failed: %v", workType.Code, err)
-			writeError(w, http.StatusInternalServerError, "could not list work types")
+			writeError(w, http.StatusInternalServerError, "work-types-list-failed")
 			return
 		}
 		response = append(response, item)
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "work-types-listed", response)
 }
 
 func validateWorkTypeCodes(
@@ -131,11 +131,11 @@ func validateWorkTypeCodes(
 	found, err := queries.GetWorkTypesByCodes(ctx, codes)
 	if err != nil {
 		log.Printf("validate work type codes failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not validate work types")
+		writeError(w, http.StatusInternalServerError, "work-type-validation-failed")
 		return false
 	}
 	if len(found) != len(codes) {
-		writeError(w, http.StatusBadRequest, field+" contains an unknown work type")
+		writeError(w, http.StatusBadRequest, "unknown-work-type")
 		return false
 	}
 	return true
@@ -154,11 +154,11 @@ func validatePlatformSupportsWorkType(
 	})
 	if err != nil {
 		log.Printf("validate platform work type failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not validate platform work type")
+		writeError(w, http.StatusInternalServerError, "platform-work-type-check-failed")
 		return false
 	}
 	if !supported {
-		writeError(w, http.StatusBadRequest, "work_type is not supported by the selected platform")
+		writeError(w, http.StatusBadRequest, "unsupported-work-type")
 		return false
 	}
 	return true

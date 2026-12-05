@@ -70,7 +70,7 @@ func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 		articles, err := db.New(h.pool).ListPublicArticles(r.Context(), kind)
 		if err != nil {
 			log.Printf("list public articles failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not list articles")
+			writeError(w, http.StatusInternalServerError, "articles-list-failed")
 			return
 		}
 		isPlus := false
@@ -79,7 +79,7 @@ func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 				isPlus, err = h.currentUserPlusStatus(r)
 				if err != nil {
 					log.Printf("get current user membership failed: %v", err)
-					writeError(w, http.StatusInternalServerError, "could not list articles")
+					writeError(w, http.StatusInternalServerError, "articles-list-failed")
 					return
 				}
 				break
@@ -90,7 +90,7 @@ func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 		for _, article := range articles {
 			response = append(response, toPublicArticleResponse(article, isPlus))
 		}
-		writeJSON(w, http.StatusOK, response)
+		writeJSON(w, http.StatusOK, "articles-listed", response)
 	}
 }
 
@@ -101,12 +101,12 @@ func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
 			Slug: chi.URLParam(r, "slug"),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "article not found")
+			writeError(w, http.StatusNotFound, "article-not-found")
 			return
 		}
 		if err != nil {
 			log.Printf("get public article failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not get article")
+			writeError(w, http.StatusInternalServerError, "article-get-failed")
 			return
 		}
 		isPlus := false
@@ -114,11 +114,11 @@ func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
 			isPlus, err = h.currentUserPlusStatus(r)
 			if err != nil {
 				log.Printf("get current user membership failed: %v", err)
-				writeError(w, http.StatusInternalServerError, "could not get article")
+				writeError(w, http.StatusInternalServerError, "article-get-failed")
 				return
 			}
 		}
-		writeJSON(w, http.StatusOK, toPublicArticleResponse(article, isPlus))
+		writeJSON(w, http.StatusOK, "article-retrieved", toPublicArticleResponse(article, isPlus))
 	}
 }
 
@@ -128,13 +128,13 @@ func (h *articleHandler) listAdmin(w http.ResponseWriter, r *http.Request) {
 		kind = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
 	}
 	if kind != "" && kind != "blog" && kind != "academy" {
-		writeError(w, http.StatusBadRequest, "kind must be blog or academy")
+		writeError(w, http.StatusBadRequest, "invalid-kind")
 		return
 	}
 	articles, err := db.New(h.pool).ListArticles(r.Context(), kind)
 	if err != nil {
 		log.Printf("list admin articles failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list articles")
+		writeError(w, http.StatusInternalServerError, "articles-list-failed")
 		return
 	}
 	h.writeList(w, articles)
@@ -147,21 +147,21 @@ func (h *articleHandler) getAdmin(w http.ResponseWriter, r *http.Request) {
 		Slug: chi.URLParam(r, "slug"),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "article not found")
+		writeError(w, http.StatusNotFound, "article-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get admin article failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get article")
+		writeError(w, http.StatusInternalServerError, "article-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, toArticleResponse(article))
+	writeJSON(w, http.StatusOK, "article-retrieved", toArticleResponse(article))
 }
 
 func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
 	var request articleRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	kind := chi.URLParam(r, "kind")
@@ -173,26 +173,26 @@ func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
 	authorID, ok := authenticatedUserID(r.Context())
 	if !ok {
 		log.Printf("admin identity missing from article creation context")
-		writeError(w, http.StatusInternalServerError, "could not create article")
+		writeError(w, http.StatusInternalServerError, "article-create-failed")
 		return
 	}
 	params.AuthorID = authorID
 
 	article, err := db.New(h.pool).CreateArticle(r.Context(), params)
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "article slug already exists")
+		writeError(w, http.StatusConflict, "article-slug-conflict")
 		return
 	}
 	if isForeignKeyViolation(err) {
-		writeError(w, http.StatusBadRequest, "platform_id is invalid")
+		writeError(w, http.StatusBadRequest, "invalid-platform-id")
 		return
 	}
 	if err != nil {
 		log.Printf("create article failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create article")
+		writeError(w, http.StatusInternalServerError, "article-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, toArticleResponse(article))
+	writeJSON(w, http.StatusCreated, "article-created", toArticleResponse(article))
 }
 
 func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +215,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		log.Printf("begin article update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update article")
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
@@ -223,28 +223,28 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 	queries := db.New(tx)
 	current, err := queries.GetArticleForUpdate(r.Context(), db.GetArticleForUpdateParams{Kind: kind, Slug: oldSlug})
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "article not found")
+		writeError(w, http.StatusNotFound, "article-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get article before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update article")
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
 	request, err := articleToRequest(current)
 	if err != nil {
 		log.Printf("decode article before update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update article")
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
 	merged, err := mergePatch(request, patch)
 	if err != nil {
 		log.Printf("merge article patch failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update article")
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
 	if err := json.Unmarshal(merged, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	params, ok := validateArticleRequest(w, kind, request)
@@ -268,24 +268,24 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		Access:      params.Access,
 	})
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "article slug already exists")
+		writeError(w, http.StatusConflict, "article-slug-conflict")
 		return
 	}
 	if isForeignKeyViolation(err) {
-		writeError(w, http.StatusBadRequest, "platform_id is invalid")
+		writeError(w, http.StatusBadRequest, "invalid-platform-id")
 		return
 	}
 	if err != nil {
 		log.Printf("update article failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update article")
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		log.Printf("commit article update failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not update article")
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, toArticleResponse(article))
+	writeJSON(w, http.StatusOK, "article-updated", toArticleResponse(article))
 }
 
 func (h *articleHandler) delete(w http.ResponseWriter, r *http.Request) {
@@ -294,11 +294,11 @@ func (h *articleHandler) delete(w http.ResponseWriter, r *http.Request) {
 	rows, err := db.New(h.pool).HideArticle(r.Context(), db.HideArticleParams{Kind: kind, Slug: slug})
 	if err != nil {
 		log.Printf("hide article failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not delete article")
+		writeError(w, http.StatusInternalServerError, "article-delete-failed")
 		return
 	}
 	if rows == 0 {
-		writeError(w, http.StatusNotFound, "article not found")
+		writeError(w, http.StatusNotFound, "article-not-found")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -309,7 +309,7 @@ func (h *articleHandler) writeList(w http.ResponseWriter, articles []db.Article)
 	for _, article := range articles {
 		response = append(response, toArticleResponse(article))
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "articles-listed", response)
 }
 
 func (h *articleHandler) currentUserPlusStatus(r *http.Request) (bool, error) {
@@ -329,7 +329,7 @@ func (h *articleHandler) currentUserPlusStatus(r *http.Request) (bool, error) {
 
 func validateArticleRequest(w http.ResponseWriter, kind string, request articleRequest) (db.CreateArticleParams, bool) {
 	if kind != "blog" && kind != "academy" {
-		writeError(w, http.StatusBadRequest, "kind must be blog or academy")
+		writeError(w, http.StatusBadRequest, "invalid-kind")
 		return db.CreateArticleParams{}, false
 	}
 	request.Slug = strings.ToLower(strings.TrimSpace(request.Slug))
@@ -342,23 +342,23 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		request.Access = "free"
 	}
 	if !slugPattern.MatchString(request.Slug) {
-		writeError(w, http.StatusBadRequest, "invalid slug")
+		writeError(w, http.StatusBadRequest, "invalid-slug")
 		return db.CreateArticleParams{}, false
 	}
 	if !validI18n(request.Title) {
-		writeError(w, http.StatusBadRequest, "title must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-title")
 		return db.CreateArticleParams{}, false
 	}
 	if !validI18n(request.Summary) {
-		writeError(w, http.StatusBadRequest, "summary must contain id and en")
+		writeError(w, http.StatusBadRequest, "invalid-summary")
 		return db.CreateArticleParams{}, false
 	}
 	if request.Status != "draft" && request.Status != "published" && request.Status != "hidden" {
-		writeError(w, http.StatusBadRequest, "status must be draft, published, or hidden")
+		writeError(w, http.StatusBadRequest, "invalid-status")
 		return db.CreateArticleParams{}, false
 	}
 	if request.Access != "free" && request.Access != "plus" {
-		writeError(w, http.StatusBadRequest, "access must be free or plus")
+		writeError(w, http.StatusBadRequest, "invalid-access")
 		return db.CreateArticleParams{}, false
 	}
 
@@ -366,13 +366,13 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	var blocks []byte
 	if kind == "blog" {
 		if !validI18n(request.BodyMD) {
-			writeError(w, http.StatusBadRequest, "body_md must contain id and en")
+			writeError(w, http.StatusBadRequest, "invalid-body-md")
 			return db.CreateArticleParams{}, false
 		}
 		bodyMD, _ = json.Marshal(request.BodyMD)
 	} else {
 		if len(request.Blocks) == 0 {
-			writeError(w, http.StatusBadRequest, "blocks must contain at least one block")
+			writeError(w, http.StatusBadRequest, "blocks-required")
 			return db.CreateArticleParams{}, false
 		}
 		blocks, _ = json.Marshal(request.Blocks)
@@ -386,7 +386,7 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	var platformID pgtype.UUID
 	if request.PlatformID != nil {
 		if err := platformID.Scan(strings.TrimSpace(*request.PlatformID)); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid platform_id")
+			writeError(w, http.StatusBadRequest, "invalid-platform-id")
 			return db.CreateArticleParams{}, false
 		}
 	}

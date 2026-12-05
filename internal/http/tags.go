@@ -42,7 +42,7 @@ func (h *tagHandler) listAdmin(w http.ResponseWriter, r *http.Request) {
 	tags, err := db.New(h.pool).ListTags(r.Context())
 	if err != nil {
 		log.Printf("list tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list tags")
+		writeError(w, http.StatusInternalServerError, "tags-list-failed")
 		return
 	}
 	h.writeList(w, tags)
@@ -52,7 +52,7 @@ func (h *tagHandler) listPublic(w http.ResponseWriter, r *http.Request) {
 	tags, err := db.New(h.pool).ListPublicTags(r.Context())
 	if err != nil {
 		log.Printf("list public tags failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not list tags")
+		writeError(w, http.StatusInternalServerError, "tags-list-failed")
 		return
 	}
 	h.writeList(w, tags)
@@ -64,34 +64,34 @@ func (h *tagHandler) writeList(w http.ResponseWriter, tags []db.Tag) {
 		item, err := toTagResponse(tag)
 		if err != nil {
 			log.Printf("decode tag %q failed: %v", tag.Slug, err)
-			writeError(w, http.StatusInternalServerError, "could not list tags")
+			writeError(w, http.StatusInternalServerError, "tags-list-failed")
 			return
 		}
 		response = append(response, item)
 	}
-	writeJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, "tags-listed", response)
 }
 
 func (h *tagHandler) create(w http.ResponseWriter, r *http.Request) {
 	var request tagRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 
 	request.Slug = strings.ToLower(strings.TrimSpace(request.Slug))
 	if !slugPattern.MatchString(request.Slug) {
-		writeError(w, http.StatusBadRequest, "invalid slug")
+		writeError(w, http.StatusBadRequest, "invalid-slug")
 		return
 	}
 	if !request.Name.valid() {
-		writeError(w, http.StatusBadRequest, "name must contain non-empty id and en")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return
 	}
 
 	name, err := json.Marshal(request.Name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid name")
+		writeError(w, http.StatusBadRequest, "invalid-name")
 		return
 	}
 	tag, err := db.New(h.pool).CreateTag(r.Context(), db.CreateTagParams{
@@ -99,22 +99,22 @@ func (h *tagHandler) create(w http.ResponseWriter, r *http.Request) {
 		Name: name,
 	})
 	if isUniqueViolation(err) {
-		writeError(w, http.StatusConflict, "tag slug already exists")
+		writeError(w, http.StatusConflict, "tag-slug-conflict")
 		return
 	}
 	if err != nil {
 		log.Printf("create tag failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not create tag")
+		writeError(w, http.StatusInternalServerError, "tag-create-failed")
 		return
 	}
 
 	response, err := toTagResponse(tag)
 	if err != nil {
 		log.Printf("decode created tag %q failed: %v", tag.Slug, err)
-		writeError(w, http.StatusInternalServerError, "could not create tag")
+		writeError(w, http.StatusInternalServerError, "tag-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, response)
+	writeJSON(w, http.StatusCreated, "tag-created", response)
 }
 
 func toTagResponse(tag db.Tag) (tagResponse, error) {
@@ -181,11 +181,11 @@ func validateTagSlugs(
 	found, err := queries.GetTagsBySlugs(ctx, slugs)
 	if err != nil {
 		log.Printf("validate tag slugs failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not validate tags")
+		writeError(w, http.StatusInternalServerError, "tag-validation-failed")
 		return false
 	}
 	if len(found) != len(slugs) {
-		writeError(w, http.StatusBadRequest, "tags contains an unknown tag")
+		writeError(w, http.StatusBadRequest, "unknown-tag")
 		return false
 	}
 	return true

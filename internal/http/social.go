@@ -64,18 +64,18 @@ func requireAuthenticatedUser(pool *pgxpool.Pool) func(http.Handler) http.Handle
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sessionToken, _ := sessionTokenFromRequest(r)
 			if !validToken(sessionToken) {
-				writeError(w, http.StatusUnauthorized, "not signed in")
+				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
 
 			user, err := db.New(pool).GetUserBySessionTokenHash(r.Context(), hashToken(sessionToken))
 			if errors.Is(err, pgx.ErrNoRows) {
-				writeError(w, http.StatusUnauthorized, "not signed in")
+				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
 			if err != nil {
 				log.Printf("get authenticated user failed: %v", err)
-				writeError(w, http.StatusInternalServerError, "could not authorize request")
+				writeError(w, http.StatusInternalServerError, "authorization-failed")
 				return
 			}
 
@@ -103,13 +103,13 @@ func (h *socialHandler) upsertArticleReview(kind string) http.HandlerFunc {
 		}
 		userID, ok := authenticatedUserID(r.Context())
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+			writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 			return
 		}
 
 		var request reviewRequest
 		if err := decodeJSON(w, r, &request); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request")
+			writeError(w, http.StatusBadRequest, "invalid-request")
 			return
 		}
 		body, ok := validateReview(w, request)
@@ -122,10 +122,10 @@ func (h *socialHandler) upsertArticleReview(kind string) http.HandlerFunc {
 		})
 		if err != nil {
 			log.Printf("upsert article review failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not save review")
+			writeError(w, http.StatusInternalServerError, "review-save-failed")
 			return
 		}
-		writeJSON(w, http.StatusOK, reviewUpsertResponse(review.ID, review.UserID, review.Rating, review.Body, review.CreatedAt, review.UpdatedAt))
+		writeJSON(w, http.StatusOK, "review-saved", reviewUpsertResponse(review.ID, review.UserID, review.Rating, review.Body, review.CreatedAt, review.UpdatedAt))
 	}
 }
 
@@ -137,14 +137,14 @@ func (h *socialHandler) deleteArticleReview(kind string) http.HandlerFunc {
 		}
 		userID, ok := authenticatedUserID(r.Context())
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+			writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 			return
 		}
 		if _, err := db.New(h.pool).DeleteArticleReview(r.Context(), db.DeleteArticleReviewParams{
 			ArticleID: article.ID, UserID: userID,
 		}); err != nil {
 			log.Printf("delete article review failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not delete review")
+			writeError(w, http.StatusInternalServerError, "review-delete-failed")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -154,25 +154,25 @@ func (h *socialHandler) deleteArticleReview(kind string) http.HandlerFunc {
 func (h *socialHandler) listPlatformReviews(w http.ResponseWriter, r *http.Request) {
 	platform, err := db.New(h.pool).GetActivePlatformBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get platform for reviews failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform reviews")
+		writeError(w, http.StatusInternalServerError, "platform-reviews-failed")
 		return
 	}
 
 	reviews, err := db.New(h.pool).ListPlatformReviews(r.Context(), platform.ID)
 	if err != nil {
 		log.Printf("list platform reviews failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform reviews")
+		writeError(w, http.StatusInternalServerError, "platform-reviews-failed")
 		return
 	}
 	summary, err := db.New(h.pool).GetPlatformReviewSummary(r.Context(), platform.ID)
 	if err != nil {
 		log.Printf("get platform review summary failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get platform reviews")
+		writeError(w, http.StatusInternalServerError, "platform-reviews-failed")
 		return
 	}
 
@@ -180,29 +180,29 @@ func (h *socialHandler) listPlatformReviews(w http.ResponseWriter, r *http.Reque
 	for _, review := range reviews {
 		items = append(items, reviewResponseFromPlatform(review))
 	}
-	writeJSON(w, http.StatusOK, reviewListResponse{AverageRating: summary.AverageRating, ReviewCount: summary.ReviewCount, Items: items})
+	writeJSON(w, http.StatusOK, "reviews-listed", reviewListResponse{AverageRating: summary.AverageRating, ReviewCount: summary.ReviewCount, Items: items})
 }
 
 func (h *socialHandler) upsertPlatformReview(w http.ResponseWriter, r *http.Request) {
 	platform, err := db.New(h.pool).GetActivePlatformBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get platform for review failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not save review")
+		writeError(w, http.StatusInternalServerError, "review-save-failed")
 		return
 	}
 	userID, ok := authenticatedUserID(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+		writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 		return
 	}
 
 	var request reviewRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
 	body, ok := validateReview(w, request)
@@ -215,33 +215,33 @@ func (h *socialHandler) upsertPlatformReview(w http.ResponseWriter, r *http.Requ
 	})
 	if err != nil {
 		log.Printf("upsert platform review failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not save review")
+		writeError(w, http.StatusInternalServerError, "review-save-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, reviewUpsertResponse(review.ID, review.UserID, review.Rating, review.Body, review.CreatedAt, review.UpdatedAt))
+	writeJSON(w, http.StatusOK, "review-saved", reviewUpsertResponse(review.ID, review.UserID, review.Rating, review.Body, review.CreatedAt, review.UpdatedAt))
 }
 
 func (h *socialHandler) deletePlatformReview(w http.ResponseWriter, r *http.Request) {
 	platform, err := db.New(h.pool).GetActivePlatformBySlug(r.Context(), chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "platform not found")
+		writeError(w, http.StatusNotFound, "platform-not-found")
 		return
 	}
 	if err != nil {
 		log.Printf("get platform for review failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not delete review")
+		writeError(w, http.StatusInternalServerError, "review-delete-failed")
 		return
 	}
 	userID, ok := authenticatedUserID(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+		writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 		return
 	}
 	if _, err := db.New(h.pool).DeletePlatformReview(r.Context(), db.DeletePlatformReviewParams{
 		PlatformID: platform.ID, UserID: userID,
 	}); err != nil {
 		log.Printf("delete platform review failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not delete review")
+		writeError(w, http.StatusInternalServerError, "review-delete-failed")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -256,14 +256,14 @@ func (h *socialHandler) listArticleComments(kind string) http.HandlerFunc {
 		comments, err := db.New(h.pool).ListArticleComments(r.Context(), article.ID)
 		if err != nil {
 			log.Printf("list article comments failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not list comments")
+			writeError(w, http.StatusInternalServerError, "comments-list-failed")
 			return
 		}
 		response := make([]commentResponse, 0, len(comments))
 		for _, comment := range comments {
 			response = append(response, commentResponseFromRow(comment))
 		}
-		writeJSON(w, http.StatusOK, response)
+		writeJSON(w, http.StatusOK, "comments-listed", response)
 	}
 }
 
@@ -275,35 +275,35 @@ func (h *socialHandler) createArticleComment(kind string) http.HandlerFunc {
 		}
 		userID, ok := authenticatedUserID(r.Context())
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+			writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 			return
 		}
 
 		var request commentRequest
 		if err := decodeJSON(w, r, &request); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request")
+			writeError(w, http.StatusBadRequest, "invalid-request")
 			return
 		}
 		request.Body = strings.TrimSpace(request.Body)
 		if len([]rune(request.Body)) < 1 || len([]rune(request.Body)) > 2000 {
-			writeError(w, http.StatusBadRequest, "body must be between 1 and 2000 characters")
+			writeError(w, http.StatusBadRequest, "invalid-body-length")
 			return
 		}
 
 		var parentID pgtype.UUID
 		if request.ParentID != nil {
 			if err := parentID.Scan(strings.TrimSpace(*request.ParentID)); err != nil {
-				writeError(w, http.StatusBadRequest, "invalid parent_id")
+				writeError(w, http.StatusBadRequest, "invalid-parent-id")
 				return
 			}
 			if _, err := db.New(h.pool).GetArticleCommentParent(r.Context(), db.GetArticleCommentParentParams{
 				ID: parentID, ArticleID: article.ID,
 			}); errors.Is(err, pgx.ErrNoRows) {
-				writeError(w, http.StatusBadRequest, "parent_id is invalid")
+				writeError(w, http.StatusBadRequest, "invalid-parent-id")
 				return
 			} else if err != nil {
 				log.Printf("get comment parent failed: %v", err)
-				writeError(w, http.StatusInternalServerError, "could not create comment")
+				writeError(w, http.StatusInternalServerError, "comment-create-failed")
 				return
 			}
 		}
@@ -313,10 +313,10 @@ func (h *socialHandler) createArticleComment(kind string) http.HandlerFunc {
 		})
 		if err != nil {
 			log.Printf("create article comment failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not create comment")
+			writeError(w, http.StatusInternalServerError, "comment-create-failed")
 			return
 		}
-		writeJSON(w, http.StatusCreated, commentResponseFromComment(comment, nil))
+		writeJSON(w, http.StatusCreated, "comment-created", commentResponseFromComment(comment, nil))
 	}
 }
 
@@ -328,39 +328,39 @@ func (h *socialHandler) updateArticleComment(kind string) http.HandlerFunc {
 		}
 		userID, ok := authenticatedUserID(r.Context())
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+			writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 			return
 		}
 		var request struct {
 			Body string `json:"body"`
 		}
 		if err := decodeJSON(w, r, &request); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request")
+			writeError(w, http.StatusBadRequest, "invalid-request")
 			return
 		}
 		request.Body = strings.TrimSpace(request.Body)
 		if len([]rune(request.Body)) < 1 || len([]rune(request.Body)) > 2000 {
-			writeError(w, http.StatusBadRequest, "body must be between 1 and 2000 characters")
+			writeError(w, http.StatusBadRequest, "invalid-body-length")
 			return
 		}
 		var commentID pgtype.UUID
 		if err := commentID.Scan(chi.URLParam(r, "commentID")); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid comment id")
+			writeError(w, http.StatusBadRequest, "invalid-comment-id")
 			return
 		}
 		comment, err := db.New(h.pool).UpdateArticleComment(r.Context(), db.UpdateArticleCommentParams{
 			ID: commentID, ArticleID: article.ID, Body: request.Body, UserID: userID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "comment not found")
+			writeError(w, http.StatusNotFound, "comment-not-found")
 			return
 		}
 		if err != nil {
 			log.Printf("update article comment failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not update comment")
+			writeError(w, http.StatusInternalServerError, "comment-update-failed")
 			return
 		}
-		writeJSON(w, http.StatusOK, commentResponseFromComment(comment, nil))
+		writeJSON(w, http.StatusOK, "comment-updated", commentResponseFromComment(comment, nil))
 	}
 }
 
@@ -372,12 +372,12 @@ func (h *socialHandler) deleteArticleComment(kind string) http.HandlerFunc {
 		}
 		userID, ok := authenticatedUserID(r.Context())
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "authenticated identity missing")
+			writeError(w, http.StatusInternalServerError, "auth-identity-missing")
 			return
 		}
 		var commentID pgtype.UUID
 		if err := commentID.Scan(chi.URLParam(r, "commentID")); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid comment id")
+			writeError(w, http.StatusBadRequest, "invalid-comment-id")
 			return
 		}
 		rows, err := db.New(h.pool).DeleteArticleComment(r.Context(), db.DeleteArticleCommentParams{
@@ -385,11 +385,11 @@ func (h *socialHandler) deleteArticleComment(kind string) http.HandlerFunc {
 		})
 		if err != nil {
 			log.Printf("delete article comment failed: %v", err)
-			writeError(w, http.StatusInternalServerError, "could not delete comment")
+			writeError(w, http.StatusInternalServerError, "comment-delete-failed")
 			return
 		}
 		if rows == 0 {
-			writeError(w, http.StatusNotFound, "comment not found")
+			writeError(w, http.StatusNotFound, "comment-not-found")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -401,12 +401,12 @@ func (h *socialHandler) publicArticle(w http.ResponseWriter, r *http.Request, ki
 		Kind: kind, Slug: chi.URLParam(r, "slug"),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "article not found")
+		writeError(w, http.StatusNotFound, "article-not-found")
 		return db.Article{}, false
 	}
 	if err != nil {
 		log.Printf("get public article for social endpoint failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get article")
+		writeError(w, http.StatusInternalServerError, "article-get-failed")
 		return db.Article{}, false
 	}
 	return article, true
@@ -416,31 +416,31 @@ func (h *socialHandler) writeArticleReviews(w http.ResponseWriter, r *http.Reque
 	reviews, err := db.New(h.pool).ListArticleReviews(r.Context(), articleID)
 	if err != nil {
 		log.Printf("list article reviews failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get article reviews")
+		writeError(w, http.StatusInternalServerError, "article-reviews-failed")
 		return
 	}
 	summary, err := db.New(h.pool).GetArticleReviewSummary(r.Context(), articleID)
 	if err != nil {
 		log.Printf("get article review summary failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not get article reviews")
+		writeError(w, http.StatusInternalServerError, "article-reviews-failed")
 		return
 	}
 	items := make([]reviewResponse, 0, len(reviews))
 	for _, review := range reviews {
 		items = append(items, reviewResponseFromArticle(review))
 	}
-	writeJSON(w, http.StatusOK, reviewListResponse{AverageRating: summary.AverageRating, ReviewCount: summary.ReviewCount, Items: items})
+	writeJSON(w, http.StatusOK, "reviews-listed", reviewListResponse{AverageRating: summary.AverageRating, ReviewCount: summary.ReviewCount, Items: items})
 }
 
 func validateReview(w http.ResponseWriter, request reviewRequest) (pgtype.Text, bool) {
 	if request.Rating < 1 || request.Rating > 5 {
-		writeError(w, http.StatusBadRequest, "rating must be between 1 and 5")
+		writeError(w, http.StatusBadRequest, "invalid-rating")
 		return pgtype.Text{}, false
 	}
 	if request.Body != nil {
 		body := strings.TrimSpace(*request.Body)
 		if len([]rune(body)) > 2000 {
-			writeError(w, http.StatusBadRequest, "body must be at most 2000 characters")
+			writeError(w, http.StatusBadRequest, "body-too-long")
 			return pgtype.Text{}, false
 		}
 		if body == "" {

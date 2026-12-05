@@ -3,7 +3,6 @@ package http
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 )
 
@@ -16,22 +15,22 @@ func decodePatch(
 ) (map[string]json.RawMessage, bool) {
 	var patch map[string]json.RawMessage
 	if err := decodeJSONLimit(w, r, &patch, maxBytes); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, "invalid-request")
 		return nil, false
 	}
 	if len(patch) == 0 {
-		writeError(w, http.StatusBadRequest, "patch must contain at least one field")
+		writeError(w, http.StatusBadRequest, "empty-patch")
 		return nil, false
 	}
 
 	for field, value := range patch {
 		if _, ok := allowedFields[field]; !ok {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown field: %s", field))
+			writeError(w, http.StatusBadRequest, "unknown-field")
 			return nil, false
 		}
 		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			if _, ok := nullableFields[field]; !ok {
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("%s cannot be null", field))
+				writeError(w, http.StatusBadRequest, "null-not-allowed")
 				return nil, false
 			}
 		}

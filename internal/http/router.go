@@ -1,8 +1,11 @@
 package http
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"time"
 
 	"github.com/awiligar/api-ajarai/internal/config"
@@ -16,8 +19,8 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Logger)
-	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(recoverJSON)
+	r.Use(timeoutJSON(30 * time.Second))
 	r.Use(cors(cfg.FrontendURL, cfg.FrontendDashboardURL))
 
 	health := newHealthHandler(pool)
@@ -156,9 +159,14 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	})
 
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("Hello World!"))
+		writeJSON(w, http.StatusOK, "service-ready", map[string]string{"name": "api-ajarai"})
+	})
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "route-not-found")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, "method-not-allowed")
 	})
 
 	return r
@@ -185,7 +193,7 @@ func cors(frontendURLs ...string) func(http.Handler) http.Handler {
 
 			if r.Method == http.MethodOptions {
 				if !allowed {
-					http.Error(w, "origin not allowed", http.StatusForbidden)
+					writeError(w, http.StatusForbidden, "origin-forbidden")
 					return
 				}
 				w.WriteHeader(http.StatusNoContent)
@@ -193,6 +201,43 @@ func cors(frontendURLs ...string) func(http.Handler) http.Handler {
 			}
 
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func recoverJSON(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		responseWriter := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			if recovered == http.ErrAbortHandler {
+				panic(recovered)
+			}
+
+			log.Printf("panic recovered (request_id=%s): %v\n%s", middleware.GetReqID(r.Context()), recovered, debug.Stack())
+			if r.Header.Get("Connection") != "Upgrade" && responseWriter.Status() == 0 && responseWriter.BytesWritten() == 0 {
+				writeError(responseWriter, http.StatusInternalServerError, "internal-error")
+			}
+		}()
+
+		next.ServeHTTP(responseWriter, r)
+	})
+}
+
+func timeoutJSON(timeout time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			defer cancel()
+
+			responseWriter := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(responseWriter, r.WithContext(ctx))
+			if ctx.Err() == context.DeadlineExceeded && responseWriter.Status() == 0 && responseWriter.BytesWritten() == 0 {
+				writeError(responseWriter, http.StatusGatewayTimeout, "request-timeout")
+			}
 		})
 	}
 }
