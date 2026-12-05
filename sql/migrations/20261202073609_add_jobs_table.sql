@@ -7,14 +7,7 @@ LANGUAGE SQL IMMUTABLE STRICT AS $$
     ELSE NOT EXISTS (
       SELECT 1
       FROM jsonb_array_elements(v) AS elements(item)
-      WHERE jsonb_typeof(item) IS DISTINCT FROM 'object'
-        OR jsonb_object_length(item) IS DISTINCT FROM 2
-        OR NOT (item ? 'id-ID')
-        OR NOT (item ? 'en-US')
-        OR jsonb_typeof(item -> 'id-ID') IS DISTINCT FROM 'string'
-        OR btrim(item ->> 'id-ID') IS NULL OR btrim(item ->> 'id-ID') = ''
-        OR jsonb_typeof(item -> 'en-US') IS DISTINCT FROM 'string'
-        OR btrim(item ->> 'en-US') IS NULL OR btrim(item ->> 'en-US') = ''
+      WHERE is_i18n(item) IS NOT TRUE
     )
   END
 $$;
