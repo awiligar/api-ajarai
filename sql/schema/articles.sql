@@ -15,7 +15,7 @@ CREATE TABLE articles (
   difficulty TEXT NOT NULL DEFAULT '',
   show_progress BOOLEAN NOT NULL DEFAULT TRUE,
   allow_interaction BOOLEAN NOT NULL DEFAULT TRUE,
-  theme TEXT NOT NULL DEFAULT 'default',
+  excerpt TEXT NOT NULL DEFAULT '',
   platform_id UUID REFERENCES platforms (id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'draft',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
