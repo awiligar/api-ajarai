@@ -2,12 +2,20 @@ CREATE TABLE articles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   kind TEXT NOT NULL,
   slug TEXT NOT NULL,
+  schema_version TEXT NOT NULL DEFAULT '1.0',
   title JSONB NOT NULL,
   summary JSONB NOT NULL,
+  description JSONB,
   cover_url TEXT,
   youtube_id TEXT,
   body_md JSONB,
   blocks JSONB,
+  estimated_minutes INT NOT NULL DEFAULT 0,
+  tags TEXT[] NOT NULL DEFAULT '{}',
+  difficulty TEXT NOT NULL DEFAULT '',
+  show_progress BOOLEAN NOT NULL DEFAULT TRUE,
+  allow_interaction BOOLEAN NOT NULL DEFAULT TRUE,
+  theme TEXT NOT NULL DEFAULT 'default',
   platform_id UUID REFERENCES platforms (id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'draft',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -21,8 +29,14 @@ CREATE TABLE articles (
   CONSTRAINT articles_status_chk CHECK (status IN ('draft', 'published', 'hidden')),
   CONSTRAINT articles_title_chk CHECK (is_i18n (title)),
   CONSTRAINT articles_summary_chk CHECK (is_i18n (summary)),
+  CONSTRAINT articles_description_chk CHECK (description IS NULL OR is_i18n (description)),
   CONSTRAINT articles_slug_chk CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
-  CONSTRAINT articles_access_chk CHECK (access IN ('free', 'plus')),
+  CONSTRAINT articles_estimated_minutes_chk CHECK (estimated_minutes >= 0),
+  CONSTRAINT articles_access_chk CHECK (
+    (kind = 'blog' AND access = 'free')
+    OR
+    (kind = 'academy' AND access IN ('free', 'plus'))
+  ),
   CONSTRAINT articles_body_chk CHECK (
     (kind = 'blog' AND body_md IS NOT NULL AND is_i18n (body_md) AND blocks IS NULL)
     OR

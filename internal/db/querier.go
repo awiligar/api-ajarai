@@ -35,6 +35,7 @@ type Querier interface {
 	DeletePlatformReview(ctx context.Context, arg DeletePlatformReviewParams) (int64, error)
 	DeletePlatformWorkTypesNotIn(ctx context.Context, arg DeletePlatformWorkTypesNotInParams) error
 	DeleteSessionByTokenHash(ctx context.Context, tokenHash string) error
+	GetAcademyProgress(ctx context.Context, arg GetAcademyProgressParams) (GetAcademyProgressRow, error)
 	GetActiveMembership(ctx context.Context, userID pgtype.UUID) (Membership, error)
 	GetActivePlanByCode(ctx context.Context, code string) (Plan, error)
 	GetActivePlatformBySlug(ctx context.Context, slug string) (Platform, error)
@@ -88,6 +89,7 @@ type Querier interface {
 	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (int64, error)
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error)
 	UpdatePlatform(ctx context.Context, arg UpdatePlatformParams) (Platform, error)
+	UpsertAcademyProgress(ctx context.Context, arg UpsertAcademyProgressParams) (UpsertAcademyProgressRow, error)
 	UpsertArticleReview(ctx context.Context, arg UpsertArticleReviewParams) (UpsertArticleReviewRow, error)
 	UpsertPlatformReview(ctx context.Context, arg UpsertPlatformReviewParams) (UpsertPlatformReviewRow, error)
 }

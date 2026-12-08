@@ -8,24 +8,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AcademyProgress struct {
+	UserID    pgtype.UUID        `json:"user_id"`
+	ArticleID pgtype.UUID        `json:"article_id"`
+	State     []byte             `json:"state"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Article struct {
-	ID          pgtype.UUID        `json:"id"`
-	Kind        string             `json:"kind"`
-	Slug        string             `json:"slug"`
-	Title       []byte             `json:"title"`
-	Summary     []byte             `json:"summary"`
-	CoverUrl    pgtype.Text        `json:"cover_url"`
-	YoutubeID   pgtype.Text        `json:"youtube_id"`
-	BodyMd      []byte             `json:"body_md"`
-	Blocks      []byte             `json:"blocks"`
-	PlatformID  pgtype.UUID        `json:"platform_id"`
-	Status      string             `json:"status"`
-	IsFeatured  bool               `json:"is_featured"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
-	AuthorID    pgtype.UUID        `json:"author_id"`
-	Access      string             `json:"access"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID               pgtype.UUID        `json:"id"`
+	Kind             string             `json:"kind"`
+	Slug             string             `json:"slug"`
+	SchemaVersion    string             `json:"schema_version"`
+	Title            []byte             `json:"title"`
+	Summary          []byte             `json:"summary"`
+	Description      []byte             `json:"description"`
+	CoverUrl         pgtype.Text        `json:"cover_url"`
+	YoutubeID        pgtype.Text        `json:"youtube_id"`
+	BodyMd           []byte             `json:"body_md"`
+	Blocks           []byte             `json:"blocks"`
+	EstimatedMinutes int32              `json:"estimated_minutes"`
+	Tags             []string           `json:"tags"`
+	Difficulty       string             `json:"difficulty"`
+	ShowProgress     bool               `json:"show_progress"`
+	AllowInteraction bool               `json:"allow_interaction"`
+	Theme            string             `json:"theme"`
+	PlatformID       pgtype.UUID        `json:"platform_id"`
+	Status           string             `json:"status"`
+	IsFeatured       bool               `json:"is_featured"`
+	PublishedAt      pgtype.Timestamptz `json:"published_at"`
+	AuthorID         pgtype.UUID        `json:"author_id"`
+	Access           string             `json:"access"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Comment struct {

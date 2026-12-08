@@ -13,43 +13,62 @@ import (
 
 const createArticle = `-- name: CreateArticle :one
 INSERT INTO articles (
-  kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+  kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+  estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
   platform_id, status, is_featured, published_at, author_id, access
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+  $17, $18, $19, $20, $21, $22
 )
-RETURNING id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+          estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
           platform_id, status, is_featured, published_at, author_id, access,
           created_at, updated_at
 `
 
 type CreateArticleParams struct {
-	Kind        string             `json:"kind"`
-	Slug        string             `json:"slug"`
-	Title       []byte             `json:"title"`
-	Summary     []byte             `json:"summary"`
-	CoverUrl    pgtype.Text        `json:"cover_url"`
-	YoutubeID   pgtype.Text        `json:"youtube_id"`
-	BodyMd      []byte             `json:"body_md"`
-	Blocks      []byte             `json:"blocks"`
-	PlatformID  pgtype.UUID        `json:"platform_id"`
-	Status      string             `json:"status"`
-	IsFeatured  bool               `json:"is_featured"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
-	AuthorID    pgtype.UUID        `json:"author_id"`
-	Access      string             `json:"access"`
+	Kind             string             `json:"kind"`
+	Slug             string             `json:"slug"`
+	SchemaVersion    string             `json:"schema_version"`
+	Title            []byte             `json:"title"`
+	Summary          []byte             `json:"summary"`
+	Description      []byte             `json:"description"`
+	CoverUrl         pgtype.Text        `json:"cover_url"`
+	YoutubeID        pgtype.Text        `json:"youtube_id"`
+	BodyMd           []byte             `json:"body_md"`
+	Blocks           []byte             `json:"blocks"`
+	EstimatedMinutes int32              `json:"estimated_minutes"`
+	Tags             []string           `json:"tags"`
+	Difficulty       string             `json:"difficulty"`
+	ShowProgress     bool               `json:"show_progress"`
+	AllowInteraction bool               `json:"allow_interaction"`
+	Theme            string             `json:"theme"`
+	PlatformID       pgtype.UUID        `json:"platform_id"`
+	Status           string             `json:"status"`
+	IsFeatured       bool               `json:"is_featured"`
+	PublishedAt      pgtype.Timestamptz `json:"published_at"`
+	AuthorID         pgtype.UUID        `json:"author_id"`
+	Access           string             `json:"access"`
 }
 
 func (q *Queries) CreateArticle(ctx context.Context, arg CreateArticleParams) (Article, error) {
 	row := q.db.QueryRow(ctx, createArticle,
 		arg.Kind,
 		arg.Slug,
+		arg.SchemaVersion,
 		arg.Title,
 		arg.Summary,
+		arg.Description,
 		arg.CoverUrl,
 		arg.YoutubeID,
 		arg.BodyMd,
 		arg.Blocks,
+		arg.EstimatedMinutes,
+		arg.Tags,
+		arg.Difficulty,
+		arg.ShowProgress,
+		arg.AllowInteraction,
+		arg.Theme,
 		arg.PlatformID,
 		arg.Status,
 		arg.IsFeatured,
@@ -62,12 +81,20 @@ func (q *Queries) CreateArticle(ctx context.Context, arg CreateArticleParams) (A
 		&i.ID,
 		&i.Kind,
 		&i.Slug,
+		&i.SchemaVersion,
 		&i.Title,
 		&i.Summary,
+		&i.Description,
 		&i.CoverUrl,
 		&i.YoutubeID,
 		&i.BodyMd,
 		&i.Blocks,
+		&i.EstimatedMinutes,
+		&i.Tags,
+		&i.Difficulty,
+		&i.ShowProgress,
+		&i.AllowInteraction,
+		&i.Theme,
 		&i.PlatformID,
 		&i.Status,
 		&i.IsFeatured,
@@ -81,7 +108,8 @@ func (q *Queries) CreateArticle(ctx context.Context, arg CreateArticleParams) (A
 }
 
 const getArticleByKindAndSlug = `-- name: GetArticleByKindAndSlug :one
-SELECT id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -100,12 +128,20 @@ func (q *Queries) GetArticleByKindAndSlug(ctx context.Context, arg GetArticleByK
 		&i.ID,
 		&i.Kind,
 		&i.Slug,
+		&i.SchemaVersion,
 		&i.Title,
 		&i.Summary,
+		&i.Description,
 		&i.CoverUrl,
 		&i.YoutubeID,
 		&i.BodyMd,
 		&i.Blocks,
+		&i.EstimatedMinutes,
+		&i.Tags,
+		&i.Difficulty,
+		&i.ShowProgress,
+		&i.AllowInteraction,
+		&i.Theme,
 		&i.PlatformID,
 		&i.Status,
 		&i.IsFeatured,
@@ -119,7 +155,8 @@ func (q *Queries) GetArticleByKindAndSlug(ctx context.Context, arg GetArticleByK
 }
 
 const getArticleForUpdate = `-- name: GetArticleForUpdate :one
-SELECT id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -139,12 +176,20 @@ func (q *Queries) GetArticleForUpdate(ctx context.Context, arg GetArticleForUpda
 		&i.ID,
 		&i.Kind,
 		&i.Slug,
+		&i.SchemaVersion,
 		&i.Title,
 		&i.Summary,
+		&i.Description,
 		&i.CoverUrl,
 		&i.YoutubeID,
 		&i.BodyMd,
 		&i.Blocks,
+		&i.EstimatedMinutes,
+		&i.Tags,
+		&i.Difficulty,
+		&i.ShowProgress,
+		&i.AllowInteraction,
+		&i.Theme,
 		&i.PlatformID,
 		&i.Status,
 		&i.IsFeatured,
@@ -158,7 +203,8 @@ func (q *Queries) GetArticleForUpdate(ctx context.Context, arg GetArticleForUpda
 }
 
 const getPublicArticleByKindAndSlug = `-- name: GetPublicArticleByKindAndSlug :one
-SELECT id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -180,12 +226,20 @@ func (q *Queries) GetPublicArticleByKindAndSlug(ctx context.Context, arg GetPubl
 		&i.ID,
 		&i.Kind,
 		&i.Slug,
+		&i.SchemaVersion,
 		&i.Title,
 		&i.Summary,
+		&i.Description,
 		&i.CoverUrl,
 		&i.YoutubeID,
 		&i.BodyMd,
 		&i.Blocks,
+		&i.EstimatedMinutes,
+		&i.Tags,
+		&i.Difficulty,
+		&i.ShowProgress,
+		&i.AllowInteraction,
+		&i.Theme,
 		&i.PlatformID,
 		&i.Status,
 		&i.IsFeatured,
@@ -219,7 +273,8 @@ func (q *Queries) HideArticle(ctx context.Context, arg HideArticleParams) (int64
 }
 
 const listArticles = `-- name: ListArticles :many
-SELECT id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -240,12 +295,20 @@ func (q *Queries) ListArticles(ctx context.Context, dollar_1 interface{}) ([]Art
 			&i.ID,
 			&i.Kind,
 			&i.Slug,
+			&i.SchemaVersion,
 			&i.Title,
 			&i.Summary,
+			&i.Description,
 			&i.CoverUrl,
 			&i.YoutubeID,
 			&i.BodyMd,
 			&i.Blocks,
+			&i.EstimatedMinutes,
+			&i.Tags,
+			&i.Difficulty,
+			&i.ShowProgress,
+			&i.AllowInteraction,
+			&i.Theme,
 			&i.PlatformID,
 			&i.Status,
 			&i.IsFeatured,
@@ -266,7 +329,8 @@ func (q *Queries) ListArticles(ctx context.Context, dollar_1 interface{}) ([]Art
 }
 
 const listPublicArticles = `-- name: ListPublicArticles :many
-SELECT id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -289,12 +353,20 @@ func (q *Queries) ListPublicArticles(ctx context.Context, kind string) ([]Articl
 			&i.ID,
 			&i.Kind,
 			&i.Slug,
+			&i.SchemaVersion,
 			&i.Title,
 			&i.Summary,
+			&i.Description,
 			&i.CoverUrl,
 			&i.YoutubeID,
 			&i.BodyMd,
 			&i.Blocks,
+			&i.EstimatedMinutes,
+			&i.Tags,
+			&i.Difficulty,
+			&i.ShowProgress,
+			&i.AllowInteraction,
+			&i.Theme,
 			&i.PlatformID,
 			&i.Status,
 			&i.IsFeatured,
@@ -317,39 +389,56 @@ func (q *Queries) ListPublicArticles(ctx context.Context, kind string) ([]Articl
 const updateArticle = `-- name: UpdateArticle :one
 UPDATE articles
 SET slug = $3,
-    title = $4,
-    summary = $5,
-    cover_url = $6,
-    youtube_id = $7,
-    body_md = $8,
-    blocks = $9,
-    platform_id = $10,
-    status = $11,
-    is_featured = $12,
-    published_at = $13,
-    access = $14,
+    schema_version = $4,
+    title = $5,
+    summary = $6,
+    description = $7,
+    cover_url = $8,
+    youtube_id = $9,
+    body_md = $10,
+    blocks = $11,
+    estimated_minutes = $12,
+    tags = $13,
+    difficulty = $14,
+    show_progress = $15,
+    allow_interaction = $16,
+    theme = $17,
+    platform_id = $18,
+    status = $19,
+    is_featured = $20,
+    published_at = $21,
+    access = $22,
     updated_at = NOW()
 WHERE kind = $1 AND slug = $2
-RETURNING id, kind, slug, title, summary, cover_url, youtube_id, body_md, blocks,
+RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
+          estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
           platform_id, status, is_featured, published_at, author_id, access,
           created_at, updated_at
 `
 
 type UpdateArticleParams struct {
-	Kind        string             `json:"kind"`
-	Slug        string             `json:"slug"`
-	Slug_2      string             `json:"slug_2"`
-	Title       []byte             `json:"title"`
-	Summary     []byte             `json:"summary"`
-	CoverUrl    pgtype.Text        `json:"cover_url"`
-	YoutubeID   pgtype.Text        `json:"youtube_id"`
-	BodyMd      []byte             `json:"body_md"`
-	Blocks      []byte             `json:"blocks"`
-	PlatformID  pgtype.UUID        `json:"platform_id"`
-	Status      string             `json:"status"`
-	IsFeatured  bool               `json:"is_featured"`
-	PublishedAt pgtype.Timestamptz `json:"published_at"`
-	Access      string             `json:"access"`
+	Kind             string             `json:"kind"`
+	Slug             string             `json:"slug"`
+	Slug_2           string             `json:"slug_2"`
+	SchemaVersion    string             `json:"schema_version"`
+	Title            []byte             `json:"title"`
+	Summary          []byte             `json:"summary"`
+	Description      []byte             `json:"description"`
+	CoverUrl         pgtype.Text        `json:"cover_url"`
+	YoutubeID        pgtype.Text        `json:"youtube_id"`
+	BodyMd           []byte             `json:"body_md"`
+	Blocks           []byte             `json:"blocks"`
+	EstimatedMinutes int32              `json:"estimated_minutes"`
+	Tags             []string           `json:"tags"`
+	Difficulty       string             `json:"difficulty"`
+	ShowProgress     bool               `json:"show_progress"`
+	AllowInteraction bool               `json:"allow_interaction"`
+	Theme            string             `json:"theme"`
+	PlatformID       pgtype.UUID        `json:"platform_id"`
+	Status           string             `json:"status"`
+	IsFeatured       bool               `json:"is_featured"`
+	PublishedAt      pgtype.Timestamptz `json:"published_at"`
+	Access           string             `json:"access"`
 }
 
 func (q *Queries) UpdateArticle(ctx context.Context, arg UpdateArticleParams) (Article, error) {
@@ -357,12 +446,20 @@ func (q *Queries) UpdateArticle(ctx context.Context, arg UpdateArticleParams) (A
 		arg.Kind,
 		arg.Slug,
 		arg.Slug_2,
+		arg.SchemaVersion,
 		arg.Title,
 		arg.Summary,
+		arg.Description,
 		arg.CoverUrl,
 		arg.YoutubeID,
 		arg.BodyMd,
 		arg.Blocks,
+		arg.EstimatedMinutes,
+		arg.Tags,
+		arg.Difficulty,
+		arg.ShowProgress,
+		arg.AllowInteraction,
+		arg.Theme,
 		arg.PlatformID,
 		arg.Status,
 		arg.IsFeatured,
@@ -374,12 +471,20 @@ func (q *Queries) UpdateArticle(ctx context.Context, arg UpdateArticleParams) (A
 		&i.ID,
 		&i.Kind,
 		&i.Slug,
+		&i.SchemaVersion,
 		&i.Title,
 		&i.Summary,
+		&i.Description,
 		&i.CoverUrl,
 		&i.YoutubeID,
 		&i.BodyMd,
 		&i.Blocks,
+		&i.EstimatedMinutes,
+		&i.Tags,
+		&i.Difficulty,
+		&i.ShowProgress,
+		&i.AllowInteraction,
+		&i.Theme,
 		&i.PlatformID,
 		&i.Status,
 		&i.IsFeatured,

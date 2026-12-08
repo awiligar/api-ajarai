@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/awiligar/api-ajarai/internal/db"
 	"github.com/go-chi/chi/v5"
@@ -21,30 +20,48 @@ type articleHandler struct {
 }
 
 type articleRequest struct {
-	Slug        string            `json:"slug"`
-	Title       map[string]string `json:"title"`
-	Summary     map[string]string `json:"summary"`
-	CoverURL    *string           `json:"cover_url"`
-	YoutubeID   *string           `json:"youtube_id"`
-	BodyMD      map[string]string `json:"body_md"`
-	Blocks      []map[string]any  `json:"blocks"`
-	PlatformID  *string           `json:"platform_id"`
-	Status      string            `json:"status"`
-	IsFeatured  bool              `json:"is_featured"`
-	PublishedAt *time.Time        `json:"published_at"`
-	Access      string            `json:"access"`
+	Type             string            `json:"type"`
+	SchemaVersion    string            `json:"schema_version"`
+	Slug             string            `json:"slug"`
+	Title            map[string]string `json:"title"`
+	Summary          map[string]string `json:"summary"`
+	Description      map[string]string `json:"description"`
+	CoverURL         *string           `json:"cover_url"`
+	YoutubeID        *string           `json:"youtube_id"`
+	BodyMD           map[string]string `json:"body_md"`
+	Blocks           json.RawMessage   `json:"blocks"`
+	EstimatedMinutes int32             `json:"estimated_minutes"`
+	Tags             []string          `json:"tags"`
+	Difficulty       string            `json:"difficulty"`
+	ShowProgress     *bool             `json:"show_progress"`
+	AllowInteraction *bool             `json:"allow_interaction"`
+	Theme            string            `json:"theme"`
+	PlatformID       *string           `json:"platform_id"`
+	Status           string            `json:"status"`
+	IsFeatured       bool              `json:"is_featured"`
+	PublishedAt      *time.Time        `json:"published_at"`
+	Access           string            `json:"access"`
 }
 
 type articleResponse struct {
+	Type             string            `json:"type,omitempty"`
+	SchemaVersion    string            `json:"schema_version,omitempty"`
 	ID               string            `json:"id"`
 	Kind             string            `json:"kind"`
 	Slug             string            `json:"slug"`
 	Title            map[string]string `json:"title"`
 	Summary          map[string]string `json:"summary"`
+	Description      map[string]string `json:"description,omitempty"`
 	CoverURL         *string           `json:"cover_url"`
 	YoutubeID        *string           `json:"youtube_id"`
 	BodyMD           map[string]string `json:"body_md,omitempty"`
-	Blocks           []map[string]any  `json:"blocks,omitempty"`
+	Blocks           *[]map[string]any `json:"blocks,omitempty"`
+	EstimatedMinutes *int32            `json:"estimated_minutes,omitempty"`
+	Tags             []string          `json:"tags,omitempty"`
+	Difficulty       *string           `json:"difficulty,omitempty"`
+	ShowProgress     *bool             `json:"show_progress,omitempty"`
+	AllowInteraction *bool             `json:"allow_interaction,omitempty"`
+	Theme            *string           `json:"theme,omitempty"`
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
@@ -55,11 +72,6 @@ type articleResponse struct {
 	UpdatedAt        string            `json:"updated_at"`
 	ContentTruncated bool              `json:"content_truncated"`
 }
-
-const (
-	articleBodyPreviewRunes  = 2000
-	academyBlockPreviewCount = 4
-)
 
 func newArticleHandler(pool *pgxpool.Pool) *articleHandler {
 	return &articleHandler{pool: pool}
@@ -75,7 +87,7 @@ func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 		}
 		isPlus := false
 		for _, article := range articles {
-			if article.Access == "plus" {
+			if article.Kind == "academy" && article.Access == "plus" {
 				isPlus, err = h.currentUserPlusStatus(r)
 				if err != nil {
 					log.Printf("get current user membership failed: %v", err)
@@ -110,7 +122,7 @@ func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
 			return
 		}
 		isPlus := false
-		if article.Access == "plus" {
+		if article.Kind == "academy" && article.Access == "plus" {
 			isPlus, err = h.currentUserPlusStatus(r)
 			if err != nil {
 				log.Printf("get current user membership failed: %v", err)
@@ -202,10 +214,12 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		map[string]struct{}{
 			"slug": {}, "title": {}, "summary": {}, "cover_url": {}, "youtube_id": {},
 			"body_md": {}, "blocks": {}, "platform_id": {}, "status": {},
-			"is_featured": {}, "published_at": {}, "access": {},
+			"is_featured": {}, "published_at": {}, "access": {}, "schema_version": {},
+			"description": {}, "estimated_minutes": {}, "tags": {}, "difficulty": {},
+			"show_progress": {}, "allow_interaction": {}, "theme": {},
 		},
 		map[string]struct{}{
-			"cover_url": {}, "youtube_id": {}, "platform_id": {}, "published_at": {},
+			"cover_url": {}, "youtube_id": {}, "platform_id": {}, "published_at": {}, "description": {},
 		},
 	)
 	if !ok {
@@ -252,20 +266,28 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	article, err := queries.UpdateArticle(r.Context(), db.UpdateArticleParams{
-		Kind:        kind,
-		Slug:        oldSlug,
-		Slug_2:      params.Slug,
-		Title:       params.Title,
-		Summary:     params.Summary,
-		CoverUrl:    params.CoverUrl,
-		YoutubeID:   params.YoutubeID,
-		BodyMd:      params.BodyMd,
-		Blocks:      params.Blocks,
-		PlatformID:  params.PlatformID,
-		Status:      params.Status,
-		IsFeatured:  params.IsFeatured,
-		PublishedAt: params.PublishedAt,
-		Access:      params.Access,
+		Kind:             kind,
+		Slug:             oldSlug,
+		Slug_2:           params.Slug,
+		SchemaVersion:    params.SchemaVersion,
+		Title:            params.Title,
+		Summary:          params.Summary,
+		Description:      params.Description,
+		CoverUrl:         params.CoverUrl,
+		YoutubeID:        params.YoutubeID,
+		BodyMd:           params.BodyMd,
+		Blocks:           params.Blocks,
+		EstimatedMinutes: params.EstimatedMinutes,
+		Tags:             params.Tags,
+		Difficulty:       params.Difficulty,
+		ShowProgress:     params.ShowProgress,
+		AllowInteraction: params.AllowInteraction,
+		Theme:            params.Theme,
+		PlatformID:       params.PlatformID,
+		Status:           params.Status,
+		IsFeatured:       params.IsFeatured,
+		PublishedAt:      params.PublishedAt,
+		Access:           params.Access,
 	})
 	if isUniqueViolation(err) {
 		writeError(w, http.StatusConflict, "article-slug-conflict")
@@ -333,16 +355,37 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		return db.CreateArticleParams{}, false
 	}
 	request.Slug = strings.ToLower(strings.TrimSpace(request.Slug))
+	request.Type = strings.TrimSpace(request.Type)
+	request.SchemaVersion = strings.TrimSpace(request.SchemaVersion)
 	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
 	request.Access = strings.ToLower(strings.TrimSpace(request.Access))
+	request.Difficulty = strings.TrimSpace(request.Difficulty)
+	request.Theme = strings.TrimSpace(request.Theme)
 	if request.Status == "" {
 		request.Status = "draft"
 	}
 	if request.Access == "" {
 		request.Access = "free"
 	}
+	if request.SchemaVersion == "" {
+		request.SchemaVersion = "1.0"
+	}
+	if kind == "academy" {
+		if request.Type != "" && request.Type != "academy_article" {
+			writeError(w, http.StatusBadRequest, "invalid-type")
+			return db.CreateArticleParams{}, false
+		}
+		request.Type = "academy_article"
+	}
+	if request.Theme == "" {
+		request.Theme = "default"
+	}
 	if !slugPattern.MatchString(request.Slug) {
 		writeError(w, http.StatusBadRequest, "invalid-slug")
+		return db.CreateArticleParams{}, false
+	}
+	if len(request.SchemaVersion) > 32 {
+		writeError(w, http.StatusBadRequest, "invalid-schema-version")
 		return db.CreateArticleParams{}, false
 	}
 	if !validI18n(request.Title) {
@@ -353,11 +396,33 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		writeError(w, http.StatusBadRequest, "invalid-summary")
 		return db.CreateArticleParams{}, false
 	}
+	if request.Description != nil && !validI18n(request.Description) {
+		writeError(w, http.StatusBadRequest, "invalid-description")
+		return db.CreateArticleParams{}, false
+	}
+	if request.EstimatedMinutes < 0 {
+		writeError(w, http.StatusBadRequest, "invalid-estimated-minutes")
+		return db.CreateArticleParams{}, false
+	}
+	for i := range request.Tags {
+		request.Tags[i] = strings.TrimSpace(request.Tags[i])
+		if request.Tags[i] == "" {
+			writeError(w, http.StatusBadRequest, "invalid-tags")
+			return db.CreateArticleParams{}, false
+		}
+	}
+	if request.Tags == nil {
+		request.Tags = []string{}
+	}
 	if request.Status != "draft" && request.Status != "published" && request.Status != "hidden" {
 		writeError(w, http.StatusBadRequest, "invalid-status")
 		return db.CreateArticleParams{}, false
 	}
 	if request.Access != "free" && request.Access != "plus" {
+		writeError(w, http.StatusBadRequest, "invalid-access")
+		return db.CreateArticleParams{}, false
+	}
+	if kind != "academy" && request.Access != "free" {
 		writeError(w, http.StatusBadRequest, "invalid-access")
 		return db.CreateArticleParams{}, false
 	}
@@ -371,17 +436,34 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		}
 		bodyMD, _ = json.Marshal(request.BodyMD)
 	} else {
-		if len(request.Blocks) == 0 {
+		if len(strings.TrimSpace(string(request.Blocks))) == 0 {
 			writeError(w, http.StatusBadRequest, "blocks-required")
 			return db.CreateArticleParams{}, false
 		}
-		blocks, _ = json.Marshal(request.Blocks)
+		var blockObjects []map[string]any
+		if err := json.Unmarshal(request.Blocks, &blockObjects); err != nil || blockObjects == nil {
+			writeError(w, http.StatusBadRequest, "invalid-blocks")
+			return db.CreateArticleParams{}, false
+		}
+		blocks, _ = json.Marshal(blockObjects)
 	}
 
 	title, _ := json.Marshal(request.Title)
 	summary, _ := json.Marshal(request.Summary)
+	var description []byte
+	if request.Description != nil {
+		description, _ = json.Marshal(request.Description)
+	}
 	coverURL := textValue(request.CoverURL)
 	youtubeID := textValue(request.YoutubeID)
+	showProgress := true
+	if request.ShowProgress != nil {
+		showProgress = *request.ShowProgress
+	}
+	allowInteraction := true
+	if request.AllowInteraction != nil {
+		allowInteraction = *request.AllowInteraction
+	}
 
 	var platformID pgtype.UUID
 	if request.PlatformID != nil {
@@ -399,8 +481,12 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	}
 
 	return db.CreateArticleParams{
-		Kind: kind, Slug: request.Slug, Title: title, Summary: summary,
+		Kind: kind, Slug: request.Slug, SchemaVersion: request.SchemaVersion,
+		Title: title, Summary: summary, Description: description,
 		CoverUrl: coverURL, YoutubeID: youtubeID, BodyMd: bodyMD, Blocks: blocks,
+		EstimatedMinutes: request.EstimatedMinutes, Tags: request.Tags,
+		Difficulty: request.Difficulty, ShowProgress: showProgress,
+		AllowInteraction: allowInteraction, Theme: request.Theme,
 		PlatformID: platformID, Status: request.Status, IsFeatured: request.IsFeatured,
 		PublishedAt: publishedAt, Access: request.Access,
 	}, true
@@ -408,16 +494,32 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 
 func articleToRequest(article db.Article) (articleRequest, error) {
 	request := articleRequest{
-		Slug:       article.Slug,
-		Status:     article.Status,
-		IsFeatured: article.IsFeatured,
-		Access:     article.Access,
+		Type:             "",
+		SchemaVersion:    article.SchemaVersion,
+		Slug:             article.Slug,
+		EstimatedMinutes: article.EstimatedMinutes,
+		Tags:             article.Tags,
+		Difficulty:       article.Difficulty,
+		ShowProgress:     boolPointer(article.ShowProgress),
+		AllowInteraction: boolPointer(article.AllowInteraction),
+		Theme:            article.Theme,
+		Status:           article.Status,
+		IsFeatured:       article.IsFeatured,
+		Access:           article.Access,
+	}
+	if article.Kind == "academy" {
+		request.Type = "academy_article"
 	}
 	if err := json.Unmarshal(article.Title, &request.Title); err != nil {
 		return articleRequest{}, err
 	}
 	if err := json.Unmarshal(article.Summary, &request.Summary); err != nil {
 		return articleRequest{}, err
+	}
+	if len(article.Description) > 0 {
+		if err := json.Unmarshal(article.Description, &request.Description); err != nil {
+			return articleRequest{}, err
+		}
 	}
 	if article.CoverUrl.Valid {
 		request.CoverURL = &article.CoverUrl.String
@@ -439,9 +541,7 @@ func articleToRequest(article db.Article) (articleRequest, error) {
 		}
 	}
 	if len(article.Blocks) > 0 {
-		if err := json.Unmarshal(article.Blocks, &request.Blocks); err != nil {
-			return articleRequest{}, err
-		}
+		request.Blocks = article.Blocks
 	}
 	return request, nil
 }
@@ -455,8 +555,30 @@ func toArticleResponse(article db.Article) articleResponse {
 		IsFeatured: article.IsFeatured,
 		Access:     article.Access,
 	}
+
+	if article.Kind == "academy" {
+		response.Type = "academy_article"
+		response.SchemaVersion = article.SchemaVersion
+		response.EstimatedMinutes = &article.EstimatedMinutes
+		response.Tags = article.Tags
+		if response.Tags == nil {
+			response.Tags = []string{}
+		}
+		response.Difficulty = &article.Difficulty
+		response.ShowProgress = &article.ShowProgress
+		response.AllowInteraction = &article.AllowInteraction
+		response.Theme = &article.Theme
+		blocks := []map[string]any{}
+		if len(article.Blocks) > 0 {
+			_ = json.Unmarshal(article.Blocks, &blocks)
+		}
+		response.Blocks = &blocks
+	}
 	_ = json.Unmarshal(article.Title, &response.Title)
 	_ = json.Unmarshal(article.Summary, &response.Summary)
+	if len(article.Description) > 0 {
+		_ = json.Unmarshal(article.Description, &response.Description)
+	}
 	if article.CoverUrl.Valid {
 		response.CoverURL = &article.CoverUrl.String
 	}
@@ -465,9 +587,6 @@ func toArticleResponse(article db.Article) articleResponse {
 	}
 	if len(article.BodyMd) > 0 {
 		_ = json.Unmarshal(article.BodyMd, &response.BodyMD)
-	}
-	if len(article.Blocks) > 0 {
-		_ = json.Unmarshal(article.Blocks, &response.Blocks)
 	}
 	if article.PlatformID.Valid {
 		value := article.PlatformID.String()
@@ -490,23 +609,39 @@ func toArticleResponse(article db.Article) articleResponse {
 	return response
 }
 
+func boolPointer(value bool) *bool {
+	return &value
+}
+
 func toPublicArticleResponse(article db.Article, isPlus bool) articleResponse {
 	response := toArticleResponse(article)
-	if article.Access != "plus" || isPlus {
+	if article.Kind != "academy" || article.Access != "plus" || isPlus {
 		return response
 	}
 
-	if response.BodyMD != nil {
-		for locale, body := range response.BodyMD {
-			if utf8.RuneCountInString(body) > articleBodyPreviewRunes {
-				response.BodyMD[locale] = string([]rune(body)[:articleBodyPreviewRunes])
-				response.ContentTruncated = true
+	response.BodyMD = nil
+	if response.Blocks != nil {
+		previewBlocks := make([]map[string]any, 0, len(*response.Blocks))
+		for _, block := range *response.Blocks {
+			if isAcademyPreviewBlock(block) {
+				previewBlocks = append(previewBlocks, block)
 			}
 		}
+		response.Blocks = &previewBlocks
 	}
-	if len(response.Blocks) > academyBlockPreviewCount {
-		response.Blocks = append([]map[string]any(nil), response.Blocks[:academyBlockPreviewCount]...)
-		response.ContentTruncated = true
-	}
+	response.ContentTruncated = true
 	return response
+}
+
+func isAcademyPreviewBlock(block map[string]any) bool {
+	preview, ok := block["preview"].(bool)
+	if !ok || !preview {
+		return false
+	}
+	switch block["type"] {
+	case "heading", "paragraph", "callout", "figure":
+		return true
+	default:
+		return false
+	}
 }
