@@ -35,7 +35,7 @@ type articleRequest struct {
 	Difficulty       string            `json:"difficulty"`
 	ShowProgress     *bool             `json:"show_progress"`
 	AllowInteraction *bool             `json:"allow_interaction"`
-	Theme            string            `json:"theme"`
+	Excerpt          string            `json:"excerpt"`
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
@@ -61,7 +61,7 @@ type articleResponse struct {
 	Difficulty       *string           `json:"difficulty,omitempty"`
 	ShowProgress     *bool             `json:"show_progress,omitempty"`
 	AllowInteraction *bool             `json:"allow_interaction,omitempty"`
-	Theme            *string           `json:"theme,omitempty"`
+	Excerpt          *string           `json:"excerpt,omitempty"`
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
@@ -216,7 +216,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 			"body_md": {}, "blocks": {}, "platform_id": {}, "status": {},
 			"is_featured": {}, "published_at": {}, "access": {}, "schema_version": {},
 			"description": {}, "estimated_minutes": {}, "tags": {}, "difficulty": {},
-			"show_progress": {}, "allow_interaction": {}, "theme": {},
+			"show_progress": {}, "allow_interaction": {}, "excerpt": {},
 		},
 		map[string]struct{}{
 			"cover_url": {}, "youtube_id": {}, "platform_id": {}, "published_at": {}, "description": {},
@@ -282,7 +282,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		Difficulty:       params.Difficulty,
 		ShowProgress:     params.ShowProgress,
 		AllowInteraction: params.AllowInteraction,
-		Theme:            params.Theme,
+		Excerpt:          params.Excerpt,
 		PlatformID:       params.PlatformID,
 		Status:           params.Status,
 		IsFeatured:       params.IsFeatured,
@@ -360,7 +360,7 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
 	request.Access = strings.ToLower(strings.TrimSpace(request.Access))
 	request.Difficulty = strings.TrimSpace(request.Difficulty)
-	request.Theme = strings.TrimSpace(request.Theme)
+	request.Excerpt = strings.TrimSpace(request.Excerpt)
 	if request.Status == "" {
 		request.Status = "draft"
 	}
@@ -376,9 +376,6 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 			return db.CreateArticleParams{}, false
 		}
 		request.Type = "academy_article"
-	}
-	if request.Theme == "" {
-		request.Theme = "default"
 	}
 	if !slugPattern.MatchString(request.Slug) {
 		writeError(w, http.StatusBadRequest, "invalid-slug")
@@ -486,7 +483,7 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		CoverUrl: coverURL, YoutubeID: youtubeID, BodyMd: bodyMD, Blocks: blocks,
 		EstimatedMinutes: request.EstimatedMinutes, Tags: request.Tags,
 		Difficulty: request.Difficulty, ShowProgress: showProgress,
-		AllowInteraction: allowInteraction, Theme: request.Theme,
+		AllowInteraction: allowInteraction, Excerpt: request.Excerpt,
 		PlatformID: platformID, Status: request.Status, IsFeatured: request.IsFeatured,
 		PublishedAt: publishedAt, Access: request.Access,
 	}, true
@@ -502,7 +499,7 @@ func articleToRequest(article db.Article) (articleRequest, error) {
 		Difficulty:       article.Difficulty,
 		ShowProgress:     boolPointer(article.ShowProgress),
 		AllowInteraction: boolPointer(article.AllowInteraction),
-		Theme:            article.Theme,
+		Excerpt:          article.Excerpt,
 		Status:           article.Status,
 		IsFeatured:       article.IsFeatured,
 		Access:           article.Access,
@@ -554,6 +551,7 @@ func toArticleResponse(article db.Article) articleResponse {
 		Status:     article.Status,
 		IsFeatured: article.IsFeatured,
 		Access:     article.Access,
+		Excerpt:    &article.Excerpt,
 	}
 
 	if article.Kind == "academy" {
@@ -567,7 +565,6 @@ func toArticleResponse(article db.Article) articleResponse {
 		response.Difficulty = &article.Difficulty
 		response.ShowProgress = &article.ShowProgress
 		response.AllowInteraction = &article.AllowInteraction
-		response.Theme = &article.Theme
 		blocks := []map[string]any{}
 		if len(article.Blocks) > 0 {
 			_ = json.Unmarshal(article.Blocks, &blocks)

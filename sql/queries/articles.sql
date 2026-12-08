@@ -1,6 +1,6 @@
 -- name: ListPublicArticles :many
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -11,7 +11,7 @@ ORDER BY is_featured DESC, COALESCE(published_at, created_at) DESC, slug ASC;
 
 -- name: GetPublicArticleByKindAndSlug :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -22,7 +22,7 @@ WHERE kind = $1
 
 -- name: ListArticles :many
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -31,7 +31,7 @@ ORDER BY created_at DESC, kind ASC, slug ASC;
 
 -- name: GetArticleByKindAndSlug :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -39,7 +39,7 @@ WHERE kind = $1 AND slug = $2;
 
 -- name: GetArticleForUpdate :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
        platform_id, status, is_featured, published_at, author_id, access,
        created_at, updated_at
 FROM articles
@@ -49,14 +49,14 @@ FOR UPDATE;
 -- name: CreateArticle :one
 INSERT INTO articles (
   kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-  estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+  estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
   platform_id, status, is_featured, published_at, author_id, access
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
   $17, $18, $19, $20, $21, $22
 )
 RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-          estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+          estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
           platform_id, status, is_featured, published_at, author_id, access,
           created_at, updated_at;
 
@@ -76,7 +76,7 @@ SET slug = $3,
     difficulty = $14,
     show_progress = $15,
     allow_interaction = $16,
-    theme = $17,
+    excerpt = $17,
     platform_id = $18,
     status = $19,
     is_featured = $20,
@@ -85,7 +85,7 @@ SET slug = $3,
     updated_at = NOW()
 WHERE kind = $1 AND slug = $2
 RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-          estimated_minutes, tags, difficulty, show_progress, allow_interaction, theme,
+          estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
           platform_id, status, is_featured, published_at, author_id, access,
           created_at, updated_at;
 

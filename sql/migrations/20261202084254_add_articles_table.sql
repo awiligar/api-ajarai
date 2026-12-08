@@ -22,7 +22,7 @@ CREATE TABLE articles (
   difficulty TEXT NOT NULL DEFAULT '',
   show_progress BOOLEAN NOT NULL DEFAULT TRUE,
   allow_interaction BOOLEAN NOT NULL DEFAULT TRUE,
-  theme TEXT NOT NULL DEFAULT 'default',
+  excerpt TEXT NOT NULL DEFAULT '',
 
   -- optional link to a platform (for a referral CTA at the bottom of the article)
   platform_id UUID REFERENCES platforms (id) ON DELETE SET NULL,
