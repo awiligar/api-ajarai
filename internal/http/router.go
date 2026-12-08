@@ -141,6 +141,8 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 			r.Get("/comments", social.listArticleComments("academy"))
 			r.Group(func(r chi.Router) {
 				r.Use(requireAuthenticatedUser(pool))
+				r.Get("/progress", articles.getAcademyProgress)
+				r.Put("/progress", articles.saveAcademyProgress)
 				r.Put("/reviews", social.upsertArticleReview("academy"))
 				r.Delete("/reviews", social.deleteArticleReview("academy"))
 				r.Post("/comments", social.createArticleComment("academy"))
