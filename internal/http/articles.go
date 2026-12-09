@@ -181,6 +181,9 @@ func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !validateArticleAIVibeCheckBlocks(w, r, db.New(h.pool), kind, params.Status, params.Blocks) {
+		return
+	}
 
 	authorID, ok := authenticatedUserID(r.Context())
 	if !ok {
@@ -263,6 +266,9 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	params, ok := validateArticleRequest(w, kind, request)
 	if !ok {
+		return
+	}
+	if !validateArticleAIVibeCheckBlocks(w, r, queries, kind, params.Status, params.Blocks) {
 		return
 	}
 	article, err := queries.UpdateArticle(r.Context(), db.UpdateArticleParams{
