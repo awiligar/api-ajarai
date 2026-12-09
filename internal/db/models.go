@@ -33,7 +33,7 @@ type Article struct {
 	Difficulty       string             `json:"difficulty"`
 	ShowProgress     bool               `json:"show_progress"`
 	AllowInteraction bool               `json:"allow_interaction"`
-	Excerpt          string             `json:"excerpt"`
+	Excerpt          []byte             `json:"excerpt"`
 	PlatformID       pgtype.UUID        `json:"platform_id"`
 	Status           string             `json:"status"`
 	IsFeatured       bool               `json:"is_featured"`

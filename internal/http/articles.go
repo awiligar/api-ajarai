@@ -35,7 +35,7 @@ type articleRequest struct {
 	Difficulty       string            `json:"difficulty"`
 	ShowProgress     *bool             `json:"show_progress"`
 	AllowInteraction *bool             `json:"allow_interaction"`
-	Excerpt          string            `json:"excerpt"`
+	Excerpt          map[string]string `json:"excerpt"`
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
@@ -61,7 +61,7 @@ type articleResponse struct {
 	Difficulty       *string           `json:"difficulty,omitempty"`
 	ShowProgress     *bool             `json:"show_progress,omitempty"`
 	AllowInteraction *bool             `json:"allow_interaction,omitempty"`
-	Excerpt          *string           `json:"excerpt,omitempty"`
+	Excerpt          map[string]string `json:"excerpt,omitempty"`
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
@@ -219,7 +219,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 			"show_progress": {}, "allow_interaction": {}, "excerpt": {},
 		},
 		map[string]struct{}{
-			"cover_url": {}, "youtube_id": {}, "platform_id": {}, "published_at": {}, "description": {},
+			"cover_url": {}, "youtube_id": {}, "platform_id": {}, "published_at": {}, "description": {}, "excerpt": {},
 		},
 	)
 	if !ok {
@@ -360,7 +360,6 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
 	request.Access = strings.ToLower(strings.TrimSpace(request.Access))
 	request.Difficulty = strings.TrimSpace(request.Difficulty)
-	request.Excerpt = strings.TrimSpace(request.Excerpt)
 	if request.Status == "" {
 		request.Status = "draft"
 	}
@@ -391,6 +390,10 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	}
 	if !validI18n(request.Summary) {
 		writeError(w, http.StatusBadRequest, "invalid-summary")
+		return db.CreateArticleParams{}, false
+	}
+	if request.Excerpt != nil && !validI18n(request.Excerpt) {
+		writeError(w, http.StatusBadRequest, "invalid-excerpt")
 		return db.CreateArticleParams{}, false
 	}
 	if request.Description != nil && !validI18n(request.Description) {
@@ -447,6 +450,10 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 
 	title, _ := json.Marshal(request.Title)
 	summary, _ := json.Marshal(request.Summary)
+	var excerpt []byte
+	if request.Excerpt != nil {
+		excerpt, _ = json.Marshal(request.Excerpt)
+	}
 	var description []byte
 	if request.Description != nil {
 		description, _ = json.Marshal(request.Description)
@@ -483,7 +490,7 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		CoverUrl: coverURL, YoutubeID: youtubeID, BodyMd: bodyMD, Blocks: blocks,
 		EstimatedMinutes: request.EstimatedMinutes, Tags: request.Tags,
 		Difficulty: request.Difficulty, ShowProgress: showProgress,
-		AllowInteraction: allowInteraction, Excerpt: request.Excerpt,
+		AllowInteraction: allowInteraction, Excerpt: excerpt,
 		PlatformID: platformID, Status: request.Status, IsFeatured: request.IsFeatured,
 		PublishedAt: publishedAt, Access: request.Access,
 	}, true
@@ -499,7 +506,6 @@ func articleToRequest(article db.Article) (articleRequest, error) {
 		Difficulty:       article.Difficulty,
 		ShowProgress:     boolPointer(article.ShowProgress),
 		AllowInteraction: boolPointer(article.AllowInteraction),
-		Excerpt:          article.Excerpt,
 		Status:           article.Status,
 		IsFeatured:       article.IsFeatured,
 		Access:           article.Access,
@@ -512,6 +518,11 @@ func articleToRequest(article db.Article) (articleRequest, error) {
 	}
 	if err := json.Unmarshal(article.Summary, &request.Summary); err != nil {
 		return articleRequest{}, err
+	}
+	if len(article.Excerpt) > 0 {
+		if err := json.Unmarshal(article.Excerpt, &request.Excerpt); err != nil {
+			return articleRequest{}, err
+		}
 	}
 	if len(article.Description) > 0 {
 		if err := json.Unmarshal(article.Description, &request.Description); err != nil {
@@ -551,7 +562,6 @@ func toArticleResponse(article db.Article) articleResponse {
 		Status:     article.Status,
 		IsFeatured: article.IsFeatured,
 		Access:     article.Access,
-		Excerpt:    &article.Excerpt,
 	}
 
 	if article.Kind == "academy" {
@@ -573,6 +583,9 @@ func toArticleResponse(article db.Article) articleResponse {
 	}
 	_ = json.Unmarshal(article.Title, &response.Title)
 	_ = json.Unmarshal(article.Summary, &response.Summary)
+	if len(article.Excerpt) > 0 {
+		_ = json.Unmarshal(article.Excerpt, &response.Excerpt)
+	}
 	if len(article.Description) > 0 {
 		_ = json.Unmarshal(article.Description, &response.Description)
 	}
