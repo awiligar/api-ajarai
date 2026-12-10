@@ -25,6 +25,8 @@ type AiVibeCheck struct {
 	ResponseB   []byte             `json:"response_b"`
 	ModelA      string             `json:"model_a"`
 	ModelB      string             `json:"model_b"`
+	PseudonymA  string             `json:"pseudonym_a"`
+	PseudonymB  string             `json:"pseudonym_b"`
 	ImageUrl    pgtype.Text        `json:"image_url"`
 	Status      string             `json:"status"`
 	PublishedAt pgtype.Timestamptz `json:"published_at"`

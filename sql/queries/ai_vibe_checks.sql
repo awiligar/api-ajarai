@@ -1,21 +1,21 @@
 -- name: ListAIVibeChecks :many
-SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 ORDER BY created_at DESC, id;
 
 -- name: GetAIVibeCheck :one
-SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1;
 
 -- name: GetAIVibeCheckForUpdate :one
-SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 FOR UPDATE;
 
 -- name: GetPublicAIVibeCheck :one
-SELECT id, slug, title, prompt, response_a, response_b, image_url
+SELECT id, slug, title, prompt, response_a, response_b, pseudonym_a, pseudonym_b, image_url
 FROM ai_vibe_checks
 WHERE id = $1
   AND status = 'published'
@@ -33,9 +33,9 @@ GROUP BY c.id
 ORDER BY c.id;
 
 -- name: CreateAIVibeCheck :one
-INSERT INTO ai_vibe_checks (slug, title, prompt, response_a, response_b, model_a, model_b, image_url)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
+INSERT INTO ai_vibe_checks (slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at;
 
 -- name: UpdateAIVibeCheck :one
 UPDATE ai_vibe_checks
@@ -44,12 +44,14 @@ SET prompt = $2,
     response_b = $4,
     model_a = $5,
     model_b = $6,
-    image_url = $7,
-    slug = $8,
-    title = $9,
+    pseudonym_a = $7,
+    pseudonym_b = $8,
+    image_url = $9,
+    slug = $10,
+    title = $11,
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at;
 
 -- name: PublishAIVibeCheck :one
 UPDATE ai_vibe_checks
@@ -57,7 +59,7 @@ SET status = 'published',
     published_at = NOW(),
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at;
 
 -- name: HideAIVibeCheck :execrows
 UPDATE ai_vibe_checks
@@ -68,9 +70,13 @@ WHERE id = $1 AND status <> 'hidden';
 -- name: GetAIVibeCheckResults :one
 SELECT
   count(*)::BIGINT AS total_votes,
-  count(*) FILTER (WHERE choice = 'a')::BIGINT AS votes_a,
-  count(*) FILTER (WHERE choice = 'b')::BIGINT AS votes_b,
+  count(*) FILTER (WHERE choice = 'a_much_more_human')::BIGINT AS votes_a_much_more_human,
+  count(*) FILTER (WHERE choice = 'a_more_human')::BIGINT AS votes_a_more_human,
+  count(*) FILTER (WHERE choice = 'a_slightly_more_human')::BIGINT AS votes_a_slightly_more_human,
   count(*) FILTER (WHERE choice = 'no_difference')::BIGINT AS votes_no_difference,
+  count(*) FILTER (WHERE choice = 'b_slightly_more_human')::BIGINT AS votes_b_slightly_more_human,
+  count(*) FILTER (WHERE choice = 'b_more_human')::BIGINT AS votes_b_more_human,
+  count(*) FILTER (WHERE choice = 'b_much_more_human')::BIGINT AS votes_b_much_more_human,
   count(*) FILTER (WHERE 'does_not_sound_human' = ANY(flags_a))::BIGINT AS a_does_not_sound_human,
   count(*) FILTER (WHERE 'sounds_like_a_template' = ANY(flags_a))::BIGINT AS a_sounds_like_a_template,
   count(*) FILTER (WHERE 'vague_or_generic' = ANY(flags_a))::BIGINT AS a_vague_or_generic,
