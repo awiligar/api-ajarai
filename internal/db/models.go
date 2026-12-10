@@ -18,6 +18,8 @@ type AcademyProgress struct {
 
 type AiVibeCheck struct {
 	ID          pgtype.UUID        `json:"id"`
+	Slug        string             `json:"slug"`
+	Title       []byte             `json:"title"`
 	Prompt      []byte             `json:"prompt"`
 	ResponseA   []byte             `json:"response_a"`
 	ResponseB   []byte             `json:"response_b"`

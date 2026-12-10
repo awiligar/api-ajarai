@@ -1,5 +1,7 @@
 CREATE TABLE ai_vibe_checks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug TEXT NOT NULL UNIQUE,
+  title JSONB NOT NULL,
   prompt JSONB NOT NULL,
   response_a JSONB NOT NULL,
   response_b JSONB NOT NULL,
@@ -10,6 +12,8 @@ CREATE TABLE ai_vibe_checks (
   published_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT ai_vibe_checks_slug_chk CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  CONSTRAINT ai_vibe_checks_title_chk CHECK (is_i18n(title)),
   CONSTRAINT ai_vibe_checks_prompt_chk CHECK (is_i18n(prompt)),
   CONSTRAINT ai_vibe_checks_response_a_chk CHECK (is_i18n(response_a)),
   CONSTRAINT ai_vibe_checks_response_b_chk CHECK (is_i18n(response_b)),

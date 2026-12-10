@@ -1,21 +1,21 @@
 -- name: ListAIVibeChecks :many
-SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 ORDER BY created_at DESC, id;
 
 -- name: GetAIVibeCheck :one
-SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1;
 
 -- name: GetAIVibeCheckForUpdate :one
-SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 FOR UPDATE;
 
 -- name: GetPublicAIVibeCheck :one
-SELECT id, prompt, response_a, response_b, image_url
+SELECT id, slug, title, prompt, response_a, response_b, image_url
 FROM ai_vibe_checks
 WHERE id = $1
   AND status = 'published'
@@ -33,9 +33,9 @@ GROUP BY c.id
 ORDER BY c.id;
 
 -- name: CreateAIVibeCheck :one
-INSERT INTO ai_vibe_checks (prompt, response_a, response_b, model_a, model_b, image_url)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
+INSERT INTO ai_vibe_checks (slug, title, prompt, response_a, response_b, model_a, model_b, image_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
 
 -- name: UpdateAIVibeCheck :one
 UPDATE ai_vibe_checks
@@ -45,9 +45,11 @@ SET prompt = $2,
     model_a = $5,
     model_b = $6,
     image_url = $7,
+    slug = $8,
+    title = $9,
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
 
 -- name: PublishAIVibeCheck :one
 UPDATE ai_vibe_checks
@@ -55,7 +57,7 @@ SET status = 'published',
     published_at = NOW(),
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at;
 
 -- name: HideAIVibeCheck :execrows
 UPDATE ai_vibe_checks

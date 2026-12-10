@@ -12,12 +12,14 @@ import (
 )
 
 const createAIVibeCheck = `-- name: CreateAIVibeCheck :one
-INSERT INTO ai_vibe_checks (prompt, response_a, response_b, model_a, model_b, image_url)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+INSERT INTO ai_vibe_checks (slug, title, prompt, response_a, response_b, model_a, model_b, image_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 `
 
 type CreateAIVibeCheckParams struct {
+	Slug      string      `json:"slug"`
+	Title     []byte      `json:"title"`
 	Prompt    []byte      `json:"prompt"`
 	ResponseA []byte      `json:"response_a"`
 	ResponseB []byte      `json:"response_b"`
@@ -28,6 +30,8 @@ type CreateAIVibeCheckParams struct {
 
 func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckParams) (AiVibeCheck, error) {
 	row := q.db.QueryRow(ctx, createAIVibeCheck,
+		arg.Slug,
+		arg.Title,
 		arg.Prompt,
 		arg.ResponseA,
 		arg.ResponseB,
@@ -38,6 +42,8 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 	var i AiVibeCheck
 	err := row.Scan(
 		&i.ID,
+		&i.Slug,
+		&i.Title,
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
@@ -53,7 +59,7 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 }
 
 const getAIVibeCheck = `-- name: GetAIVibeCheck :one
-SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 `
@@ -63,6 +69,8 @@ func (q *Queries) GetAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeChe
 	var i AiVibeCheck
 	err := row.Scan(
 		&i.ID,
+		&i.Slug,
+		&i.Title,
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
@@ -78,7 +86,7 @@ func (q *Queries) GetAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeChe
 }
 
 const getAIVibeCheckForUpdate = `-- name: GetAIVibeCheckForUpdate :one
-SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 FOR UPDATE
@@ -89,6 +97,8 @@ func (q *Queries) GetAIVibeCheckForUpdate(ctx context.Context, id pgtype.UUID) (
 	var i AiVibeCheck
 	err := row.Scan(
 		&i.ID,
+		&i.Slug,
+		&i.Title,
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
@@ -162,7 +172,7 @@ func (q *Queries) GetAIVibeCheckResults(ctx context.Context, arg GetAIVibeCheckR
 }
 
 const getPublicAIVibeCheck = `-- name: GetPublicAIVibeCheck :one
-SELECT id, prompt, response_a, response_b, image_url
+SELECT id, slug, title, prompt, response_a, response_b, image_url
 FROM ai_vibe_checks
 WHERE id = $1
   AND status = 'published'
@@ -171,6 +181,8 @@ WHERE id = $1
 
 type GetPublicAIVibeCheckRow struct {
 	ID        pgtype.UUID `json:"id"`
+	Slug      string      `json:"slug"`
+	Title     []byte      `json:"title"`
 	Prompt    []byte      `json:"prompt"`
 	ResponseA []byte      `json:"response_a"`
 	ResponseB []byte      `json:"response_b"`
@@ -182,6 +194,8 @@ func (q *Queries) GetPublicAIVibeCheck(ctx context.Context, id pgtype.UUID) (Get
 	var i GetPublicAIVibeCheckRow
 	err := row.Scan(
 		&i.ID,
+		&i.Slug,
+		&i.Title,
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
@@ -206,7 +220,7 @@ func (q *Queries) HideAIVibeCheck(ctx context.Context, id pgtype.UUID) (int64, e
 }
 
 const listAIVibeChecks = `-- name: ListAIVibeChecks :many
-SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 ORDER BY created_at DESC, id
 `
@@ -222,6 +236,8 @@ func (q *Queries) ListAIVibeChecks(ctx context.Context) ([]AiVibeCheck, error) {
 		var i AiVibeCheck
 		if err := rows.Scan(
 			&i.ID,
+			&i.Slug,
+			&i.Title,
 			&i.Prompt,
 			&i.ResponseA,
 			&i.ResponseB,
@@ -286,7 +302,7 @@ SET status = 'published',
     published_at = NOW(),
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 `
 
 func (q *Queries) PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeCheck, error) {
@@ -294,6 +310,8 @@ func (q *Queries) PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVib
 	var i AiVibeCheck
 	err := row.Scan(
 		&i.ID,
+		&i.Slug,
+		&i.Title,
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
@@ -316,9 +334,11 @@ SET prompt = $2,
     model_a = $5,
     model_b = $6,
     image_url = $7,
+    slug = $8,
+    title = $9,
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 `
 
 type UpdateAIVibeCheckParams struct {
@@ -329,6 +349,8 @@ type UpdateAIVibeCheckParams struct {
 	ModelA    string      `json:"model_a"`
 	ModelB    string      `json:"model_b"`
 	ImageUrl  pgtype.Text `json:"image_url"`
+	Slug      string      `json:"slug"`
+	Title     []byte      `json:"title"`
 }
 
 func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckParams) (AiVibeCheck, error) {
@@ -340,10 +362,14 @@ func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckPa
 		arg.ModelA,
 		arg.ModelB,
 		arg.ImageUrl,
+		arg.Slug,
+		arg.Title,
 	)
 	var i AiVibeCheck
 	err := row.Scan(
 		&i.ID,
+		&i.Slug,
+		&i.Title,
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
