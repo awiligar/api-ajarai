@@ -16,6 +16,31 @@ type AcademyProgress struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AiVibeCheck struct {
+	ID          pgtype.UUID        `json:"id"`
+	Prompt      []byte             `json:"prompt"`
+	ResponseA   []byte             `json:"response_a"`
+	ResponseB   []byte             `json:"response_b"`
+	ModelA      string             `json:"model_a"`
+	ModelB      string             `json:"model_b"`
+	Status      string             `json:"status"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AiVibeCheckVote struct {
+	ID        pgtype.UUID        `json:"id"`
+	CheckID   pgtype.UUID        `json:"check_id"`
+	Locale    string             `json:"locale"`
+	VoterHash string             `json:"voter_hash"`
+	Choice    string             `json:"choice"`
+	FlagsA    []string           `json:"flags_a"`
+	FlagsB    []string           `json:"flags_b"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Article struct {
 	ID               pgtype.UUID        `json:"id"`
 	Kind             string             `json:"kind"`

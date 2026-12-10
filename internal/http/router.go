@@ -60,6 +60,17 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Delete("/{kind}/{slug}", articles.delete)
 	})
 
+	aiVibeChecks := newAIVibeCheckHandler(pool, cfg)
+	r.Route("/admin/ai-vibe-checks", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", aiVibeChecks.listAdmin)
+		r.Get("/{checkID}", aiVibeChecks.getAdmin)
+		r.Post("/", aiVibeChecks.create)
+		r.Patch("/{checkID}", aiVibeChecks.update)
+		r.Post("/{checkID}/publish", aiVibeChecks.publish)
+		r.Delete("/{checkID}", aiVibeChecks.hide)
+	})
+
 	auth := newAuthHandler(pool, cfg, sender)
 	plus := newPlusHandler(pool, cfg)
 	r.Post("/plus/webhook", plus.webhook)
@@ -89,6 +100,12 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	r.Route("/v1", func(v1 chi.Router) {
 		v1.Get("/work-types", workTypes.list)
 		v1.Get("/tags", tags.listPublic)
+
+		v1.Route("/ai-vibe-checks", func(r chi.Router) {
+			r.Get("/resolve", aiVibeChecks.resolvePublic)
+			r.Get("/{checkID}", aiVibeChecks.getPublic)
+			r.Post("/{checkID}/votes", aiVibeChecks.vote)
+		})
 
 		v1.Route("/articles", func(r chi.Router) {
 			r.Get("/", articles.listPublic("blog"))
