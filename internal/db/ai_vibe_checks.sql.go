@@ -12,20 +12,22 @@ import (
 )
 
 const createAIVibeCheck = `-- name: CreateAIVibeCheck :one
-INSERT INTO ai_vibe_checks (slug, title, prompt, response_a, response_b, model_a, model_b, image_url)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+INSERT INTO ai_vibe_checks (slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 `
 
 type CreateAIVibeCheckParams struct {
-	Slug      string      `json:"slug"`
-	Title     []byte      `json:"title"`
-	Prompt    []byte      `json:"prompt"`
-	ResponseA []byte      `json:"response_a"`
-	ResponseB []byte      `json:"response_b"`
-	ModelA    string      `json:"model_a"`
-	ModelB    string      `json:"model_b"`
-	ImageUrl  pgtype.Text `json:"image_url"`
+	Slug       string      `json:"slug"`
+	Title      []byte      `json:"title"`
+	Prompt     []byte      `json:"prompt"`
+	ResponseA  []byte      `json:"response_a"`
+	ResponseB  []byte      `json:"response_b"`
+	ModelA     string      `json:"model_a"`
+	ModelB     string      `json:"model_b"`
+	PseudonymA string      `json:"pseudonym_a"`
+	PseudonymB string      `json:"pseudonym_b"`
+	ImageUrl   pgtype.Text `json:"image_url"`
 }
 
 func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckParams) (AiVibeCheck, error) {
@@ -37,6 +39,8 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 		arg.ResponseB,
 		arg.ModelA,
 		arg.ModelB,
+		arg.PseudonymA,
+		arg.PseudonymB,
 		arg.ImageUrl,
 	)
 	var i AiVibeCheck
@@ -49,6 +53,8 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.PseudonymA,
+		&i.PseudonymB,
 		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
@@ -59,7 +65,7 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 }
 
 const getAIVibeCheck = `-- name: GetAIVibeCheck :one
-SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 `
@@ -76,6 +82,8 @@ func (q *Queries) GetAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeChe
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.PseudonymA,
+		&i.PseudonymB,
 		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
@@ -86,7 +94,7 @@ func (q *Queries) GetAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeChe
 }
 
 const getAIVibeCheckForUpdate = `-- name: GetAIVibeCheckForUpdate :one
-SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 FOR UPDATE
@@ -104,6 +112,8 @@ func (q *Queries) GetAIVibeCheckForUpdate(ctx context.Context, id pgtype.UUID) (
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.PseudonymA,
+		&i.PseudonymB,
 		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
@@ -116,9 +126,13 @@ func (q *Queries) GetAIVibeCheckForUpdate(ctx context.Context, id pgtype.UUID) (
 const getAIVibeCheckResults = `-- name: GetAIVibeCheckResults :one
 SELECT
   count(*)::BIGINT AS total_votes,
-  count(*) FILTER (WHERE choice = 'a')::BIGINT AS votes_a,
-  count(*) FILTER (WHERE choice = 'b')::BIGINT AS votes_b,
+  count(*) FILTER (WHERE choice = 'a_much_more_human')::BIGINT AS votes_a_much_more_human,
+  count(*) FILTER (WHERE choice = 'a_more_human')::BIGINT AS votes_a_more_human,
+  count(*) FILTER (WHERE choice = 'a_slightly_more_human')::BIGINT AS votes_a_slightly_more_human,
   count(*) FILTER (WHERE choice = 'no_difference')::BIGINT AS votes_no_difference,
+  count(*) FILTER (WHERE choice = 'b_slightly_more_human')::BIGINT AS votes_b_slightly_more_human,
+  count(*) FILTER (WHERE choice = 'b_more_human')::BIGINT AS votes_b_more_human,
+  count(*) FILTER (WHERE choice = 'b_much_more_human')::BIGINT AS votes_b_much_more_human,
   count(*) FILTER (WHERE 'does_not_sound_human' = ANY(flags_a))::BIGINT AS a_does_not_sound_human,
   count(*) FILTER (WHERE 'sounds_like_a_template' = ANY(flags_a))::BIGINT AS a_sounds_like_a_template,
   count(*) FILTER (WHERE 'vague_or_generic' = ANY(flags_a))::BIGINT AS a_vague_or_generic,
@@ -137,18 +151,22 @@ type GetAIVibeCheckResultsParams struct {
 }
 
 type GetAIVibeCheckResultsRow struct {
-	TotalVotes           int64 `json:"total_votes"`
-	VotesA               int64 `json:"votes_a"`
-	VotesB               int64 `json:"votes_b"`
-	VotesNoDifference    int64 `json:"votes_no_difference"`
-	ADoesNotSoundHuman   int64 `json:"a_does_not_sound_human"`
-	ASoundsLikeATemplate int64 `json:"a_sounds_like_a_template"`
-	AVagueOrGeneric      int64 `json:"a_vague_or_generic"`
-	ATooPerfect          int64 `json:"a_too_perfect"`
-	BDoesNotSoundHuman   int64 `json:"b_does_not_sound_human"`
-	BSoundsLikeATemplate int64 `json:"b_sounds_like_a_template"`
-	BVagueOrGeneric      int64 `json:"b_vague_or_generic"`
-	BTooPerfect          int64 `json:"b_too_perfect"`
+	TotalVotes              int64 `json:"total_votes"`
+	VotesAMuchMoreHuman     int64 `json:"votes_a_much_more_human"`
+	VotesAMoreHuman         int64 `json:"votes_a_more_human"`
+	VotesASlightlyMoreHuman int64 `json:"votes_a_slightly_more_human"`
+	VotesNoDifference       int64 `json:"votes_no_difference"`
+	VotesBSlightlyMoreHuman int64 `json:"votes_b_slightly_more_human"`
+	VotesBMoreHuman         int64 `json:"votes_b_more_human"`
+	VotesBMuchMoreHuman     int64 `json:"votes_b_much_more_human"`
+	ADoesNotSoundHuman      int64 `json:"a_does_not_sound_human"`
+	ASoundsLikeATemplate    int64 `json:"a_sounds_like_a_template"`
+	AVagueOrGeneric         int64 `json:"a_vague_or_generic"`
+	ATooPerfect             int64 `json:"a_too_perfect"`
+	BDoesNotSoundHuman      int64 `json:"b_does_not_sound_human"`
+	BSoundsLikeATemplate    int64 `json:"b_sounds_like_a_template"`
+	BVagueOrGeneric         int64 `json:"b_vague_or_generic"`
+	BTooPerfect             int64 `json:"b_too_perfect"`
 }
 
 func (q *Queries) GetAIVibeCheckResults(ctx context.Context, arg GetAIVibeCheckResultsParams) (GetAIVibeCheckResultsRow, error) {
@@ -156,9 +174,13 @@ func (q *Queries) GetAIVibeCheckResults(ctx context.Context, arg GetAIVibeCheckR
 	var i GetAIVibeCheckResultsRow
 	err := row.Scan(
 		&i.TotalVotes,
-		&i.VotesA,
-		&i.VotesB,
+		&i.VotesAMuchMoreHuman,
+		&i.VotesAMoreHuman,
+		&i.VotesASlightlyMoreHuman,
 		&i.VotesNoDifference,
+		&i.VotesBSlightlyMoreHuman,
+		&i.VotesBMoreHuman,
+		&i.VotesBMuchMoreHuman,
 		&i.ADoesNotSoundHuman,
 		&i.ASoundsLikeATemplate,
 		&i.AVagueOrGeneric,
@@ -172,7 +194,7 @@ func (q *Queries) GetAIVibeCheckResults(ctx context.Context, arg GetAIVibeCheckR
 }
 
 const getPublicAIVibeCheck = `-- name: GetPublicAIVibeCheck :one
-SELECT id, slug, title, prompt, response_a, response_b, image_url
+SELECT id, slug, title, prompt, response_a, response_b, pseudonym_a, pseudonym_b, image_url
 FROM ai_vibe_checks
 WHERE id = $1
   AND status = 'published'
@@ -180,13 +202,15 @@ WHERE id = $1
 `
 
 type GetPublicAIVibeCheckRow struct {
-	ID        pgtype.UUID `json:"id"`
-	Slug      string      `json:"slug"`
-	Title     []byte      `json:"title"`
-	Prompt    []byte      `json:"prompt"`
-	ResponseA []byte      `json:"response_a"`
-	ResponseB []byte      `json:"response_b"`
-	ImageUrl  pgtype.Text `json:"image_url"`
+	ID         pgtype.UUID `json:"id"`
+	Slug       string      `json:"slug"`
+	Title      []byte      `json:"title"`
+	Prompt     []byte      `json:"prompt"`
+	ResponseA  []byte      `json:"response_a"`
+	ResponseB  []byte      `json:"response_b"`
+	PseudonymA string      `json:"pseudonym_a"`
+	PseudonymB string      `json:"pseudonym_b"`
+	ImageUrl   pgtype.Text `json:"image_url"`
 }
 
 func (q *Queries) GetPublicAIVibeCheck(ctx context.Context, id pgtype.UUID) (GetPublicAIVibeCheckRow, error) {
@@ -199,6 +223,8 @@ func (q *Queries) GetPublicAIVibeCheck(ctx context.Context, id pgtype.UUID) (Get
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
+		&i.PseudonymA,
+		&i.PseudonymB,
 		&i.ImageUrl,
 	)
 	return i, err
@@ -220,7 +246,7 @@ func (q *Queries) HideAIVibeCheck(ctx context.Context, id pgtype.UUID) (int64, e
 }
 
 const listAIVibeChecks = `-- name: ListAIVibeChecks :many
-SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+SELECT id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 ORDER BY created_at DESC, id
 `
@@ -243,6 +269,8 @@ func (q *Queries) ListAIVibeChecks(ctx context.Context) ([]AiVibeCheck, error) {
 			&i.ResponseB,
 			&i.ModelA,
 			&i.ModelB,
+			&i.PseudonymA,
+			&i.PseudonymB,
 			&i.ImageUrl,
 			&i.Status,
 			&i.PublishedAt,
@@ -302,7 +330,7 @@ SET status = 'published',
     published_at = NOW(),
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 `
 
 func (q *Queries) PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeCheck, error) {
@@ -317,6 +345,8 @@ func (q *Queries) PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVib
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.PseudonymA,
+		&i.PseudonymB,
 		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
@@ -333,24 +363,28 @@ SET prompt = $2,
     response_b = $4,
     model_a = $5,
     model_b = $6,
-    image_url = $7,
-    slug = $8,
-    title = $9,
+    pseudonym_a = $7,
+    pseudonym_b = $8,
+    image_url = $9,
+    slug = $10,
+    title = $11,
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
+RETURNING id, slug, title, prompt, response_a, response_b, model_a, model_b, pseudonym_a, pseudonym_b, image_url, status, published_at, created_at, updated_at
 `
 
 type UpdateAIVibeCheckParams struct {
-	ID        pgtype.UUID `json:"id"`
-	Prompt    []byte      `json:"prompt"`
-	ResponseA []byte      `json:"response_a"`
-	ResponseB []byte      `json:"response_b"`
-	ModelA    string      `json:"model_a"`
-	ModelB    string      `json:"model_b"`
-	ImageUrl  pgtype.Text `json:"image_url"`
-	Slug      string      `json:"slug"`
-	Title     []byte      `json:"title"`
+	ID         pgtype.UUID `json:"id"`
+	Prompt     []byte      `json:"prompt"`
+	ResponseA  []byte      `json:"response_a"`
+	ResponseB  []byte      `json:"response_b"`
+	ModelA     string      `json:"model_a"`
+	ModelB     string      `json:"model_b"`
+	PseudonymA string      `json:"pseudonym_a"`
+	PseudonymB string      `json:"pseudonym_b"`
+	ImageUrl   pgtype.Text `json:"image_url"`
+	Slug       string      `json:"slug"`
+	Title      []byte      `json:"title"`
 }
 
 func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckParams) (AiVibeCheck, error) {
@@ -361,6 +395,8 @@ func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckPa
 		arg.ResponseB,
 		arg.ModelA,
 		arg.ModelB,
+		arg.PseudonymA,
+		arg.PseudonymB,
 		arg.ImageUrl,
 		arg.Slug,
 		arg.Title,
@@ -375,6 +411,8 @@ func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckPa
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.PseudonymA,
+		&i.PseudonymB,
 		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,

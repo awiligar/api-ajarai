@@ -36,6 +36,16 @@ var aiVibeCheckFlags = map[string]struct{}{
 	"too_perfect":            {},
 }
 
+var aiVibeCheckChoices = map[string]struct{}{
+	"a_much_more_human":     {},
+	"a_more_human":          {},
+	"a_slightly_more_human": {},
+	"no_difference":         {},
+	"b_slightly_more_human": {},
+	"b_more_human":          {},
+	"b_much_more_human":     {},
+}
+
 var aiVibeCheckSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 type aiVibeCheckHandler struct {
@@ -45,14 +55,16 @@ type aiVibeCheckHandler struct {
 }
 
 type aiVibeCheckRequest struct {
-	Slug      string            `json:"slug"`
-	Title     map[string]string `json:"title"`
-	Prompt    map[string]string `json:"prompt"`
-	ResponseA map[string]string `json:"response_a"`
-	ResponseB map[string]string `json:"response_b"`
-	ModelA    string            `json:"model_a"`
-	ModelB    string            `json:"model_b"`
-	ImageURL  *string           `json:"image_url"`
+	Slug       string            `json:"slug"`
+	Title      map[string]string `json:"title"`
+	Prompt     map[string]string `json:"prompt"`
+	ResponseA  map[string]string `json:"response_a"`
+	ResponseB  map[string]string `json:"response_b"`
+	ModelA     string            `json:"model_a"`
+	ModelB     string            `json:"model_b"`
+	PseudonymA string            `json:"pseudonym_a"`
+	PseudonymB string            `json:"pseudonym_b"`
+	ImageURL   *string           `json:"image_url"`
 }
 
 type aiVibeCheckAdminResponse struct {
@@ -64,6 +76,8 @@ type aiVibeCheckAdminResponse struct {
 	ResponseB   map[string]string `json:"response_b"`
 	ModelA      string            `json:"model_a"`
 	ModelB      string            `json:"model_b"`
+	PseudonymA  string            `json:"pseudonym_a"`
+	PseudonymB  string            `json:"pseudonym_b"`
 	ImageURL    *string           `json:"image_url"`
 	Status      string            `json:"status"`
 	PublishedAt *string           `json:"published_at"`
@@ -85,9 +99,13 @@ type aiVibeCheckResults struct {
 }
 
 type aiVibeChoiceTally struct {
-	A            int64 `json:"a"`
-	B            int64 `json:"b"`
-	NoDifference int64 `json:"no_difference"`
+	AMuchMoreHuman     int64 `json:"a_much_more_human"`
+	AMoreHuman         int64 `json:"a_more_human"`
+	ASlightlyMoreHuman int64 `json:"a_slightly_more_human"`
+	NoDifference       int64 `json:"no_difference"`
+	BSlightlyMoreHuman int64 `json:"b_slightly_more_human"`
+	BMoreHuman         int64 `json:"b_more_human"`
+	BMuchMoreHuman     int64 `json:"b_much_more_human"`
 }
 
 type aiVibeFlagTallies struct {
@@ -103,6 +121,8 @@ type aiVibePublicResponse struct {
 	Prompt            string             `json:"prompt"`
 	ResponseA         string             `json:"response_a"`
 	ResponseB         string             `json:"response_b"`
+	PseudonymA        string             `json:"pseudonym_a"`
+	PseudonymB        string             `json:"pseudonym_b"`
 	ImageURL          *string            `json:"image_url"`
 	SelectionStrategy string             `json:"selection_strategy,omitempty"`
 	Results           aiVibeCheckResults `json:"results"`
@@ -193,7 +213,8 @@ func (h *aiVibeCheckHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	patch, ok := decodePatch(w, r, aiVibeCheckBodyLimit,
 		map[string]struct{}{
-			"slug": {}, "title": {}, "prompt": {}, "response_a": {}, "response_b": {}, "model_a": {}, "model_b": {}, "image_url": {},
+			"slug": {}, "title": {}, "prompt": {}, "response_a": {}, "response_b": {}, "model_a": {}, "model_b": {},
+			"pseudonym_a": {}, "pseudonym_b": {}, "image_url": {},
 		},
 		map[string]struct{}{"image_url": {}},
 	)
@@ -241,7 +262,8 @@ func (h *aiVibeCheckHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	check, err := queries.UpdateAIVibeCheck(r.Context(), db.UpdateAIVibeCheckParams{
 		ID: id, Prompt: params.Prompt, ResponseA: params.ResponseA, ResponseB: params.ResponseB,
-		ModelA: params.ModelA, ModelB: params.ModelB, ImageUrl: params.ImageUrl, Slug: params.Slug, Title: params.Title,
+		ModelA: params.ModelA, ModelB: params.ModelB, PseudonymA: params.PseudonymA, PseudonymB: params.PseudonymB,
+		ImageUrl: params.ImageUrl, Slug: params.Slug, Title: params.Title,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "ai-vibe-check-not-draft")
@@ -409,7 +431,7 @@ func (h *aiVibeCheckHandler) publicResponse(r *http.Request, queries *db.Queries
 	}
 	return aiVibePublicResponse{
 		ID: id.String(), Slug: check.Slug, Locale: locale, Title: title, Prompt: prompt, ResponseA: responseA, ResponseB: responseB,
-		ImageURL: textPointer(check.ImageUrl), Results: results,
+		PseudonymA: check.PseudonymA, PseudonymB: check.PseudonymB, ImageURL: textPointer(check.ImageUrl), Results: results,
 	}, nil
 }
 
@@ -433,7 +455,7 @@ func (h *aiVibeCheckHandler) vote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid-locale")
 		return
 	}
-	if request.Choice != "a" && request.Choice != "b" && request.Choice != "no_difference" {
+	if !validAIVibeCheckChoice(request.Choice) {
 		writeError(w, http.StatusBadRequest, "invalid-choice")
 		return
 	}
@@ -533,6 +555,8 @@ func validateAIVibeCheckRequest(w http.ResponseWriter, request aiVibeCheckReques
 	request.Slug = strings.TrimSpace(request.Slug)
 	request.ModelA = strings.TrimSpace(request.ModelA)
 	request.ModelB = strings.TrimSpace(request.ModelB)
+	request.PseudonymA = strings.TrimSpace(request.PseudonymA)
+	request.PseudonymB = strings.TrimSpace(request.PseudonymB)
 	request.ImageURL = cleanOptionalText(request.ImageURL)
 	if len(request.Slug) == 0 || len(request.Slug) > 120 || !aiVibeCheckSlugPattern.MatchString(request.Slug) {
 		writeError(w, http.StatusBadRequest, "invalid-slug")
@@ -566,12 +590,25 @@ func validateAIVibeCheckRequest(w http.ResponseWriter, request aiVibeCheckReques
 		writeError(w, http.StatusBadRequest, "invalid-model-b")
 		return db.CreateAIVibeCheckParams{}, false
 	}
+	if len(request.PseudonymA) == 0 || len(request.PseudonymA) > 120 {
+		writeError(w, http.StatusBadRequest, "invalid-pseudonym-a")
+		return db.CreateAIVibeCheckParams{}, false
+	}
+	if len(request.PseudonymB) == 0 || len(request.PseudonymB) > 120 {
+		writeError(w, http.StatusBadRequest, "invalid-pseudonym-b")
+		return db.CreateAIVibeCheckParams{}, false
+	}
+	if strings.EqualFold(request.PseudonymA, request.PseudonymB) {
+		writeError(w, http.StatusBadRequest, "duplicate-pseudonyms")
+		return db.CreateAIVibeCheckParams{}, false
+	}
 	title, _ := json.Marshal(request.Title)
 	prompt, _ := json.Marshal(request.Prompt)
 	responseA, _ := json.Marshal(request.ResponseA)
 	responseB, _ := json.Marshal(request.ResponseB)
 	return db.CreateAIVibeCheckParams{
 		Slug: request.Slug, Title: title, Prompt: prompt, ResponseA: responseA, ResponseB: responseB, ModelA: request.ModelA, ModelB: request.ModelB,
+		PseudonymA: request.PseudonymA, PseudonymB: request.PseudonymB,
 		ImageUrl: textValue(request.ImageURL),
 	}, true
 }
@@ -618,6 +655,11 @@ func validateAIVibeFlags(flags []string) ([]string, bool) {
 		return []string{}, true
 	}
 	return flags, true
+}
+
+func validAIVibeCheckChoice(choice string) bool {
+	_, ok := aiVibeCheckChoices[choice]
+	return ok
 }
 
 func validAIVibeLocale(locale string) bool {
@@ -770,7 +812,8 @@ func toAIVibeCheckAdminResponse(check db.AiVibeCheck) (aiVibeCheckAdminResponse,
 	}
 	return aiVibeCheckAdminResponse{
 		ID: check.ID.String(), Slug: request.Slug, Title: request.Title, Prompt: request.Prompt, ResponseA: request.ResponseA, ResponseB: request.ResponseB,
-		ModelA: request.ModelA, ModelB: request.ModelB, ImageURL: request.ImageURL, Status: check.Status, PublishedAt: publishedAt,
+		ModelA: request.ModelA, ModelB: request.ModelB, PseudonymA: request.PseudonymA, PseudonymB: request.PseudonymB,
+		ImageURL: request.ImageURL, Status: check.Status, PublishedAt: publishedAt,
 		CreatedAt: check.CreatedAt.Time.UTC().Format(time.RFC3339),
 		UpdatedAt: check.UpdatedAt.Time.UTC().Format(time.RFC3339),
 	}, nil
@@ -792,6 +835,7 @@ func aiVibeCheckToRequest(check db.AiVibeCheck) (aiVibeCheckRequest, error) {
 	}
 	return aiVibeCheckRequest{
 		Slug: check.Slug, Title: title, Prompt: prompt, ResponseA: responseA, ResponseB: responseB, ModelA: check.ModelA, ModelB: check.ModelB,
+		PseudonymA: check.PseudonymA, PseudonymB: check.PseudonymB,
 		ImageURL: textPointer(check.ImageUrl),
 	}, nil
 }
@@ -820,7 +864,11 @@ func getAIVibeCheckResults(r *http.Request, queries *db.Queries, id pgtype.UUID,
 	}
 	return aiVibeCheckResults{
 		TotalVotes: row.TotalVotes,
-		Choices:    aiVibeChoiceTally{A: row.VotesA, B: row.VotesB, NoDifference: row.VotesNoDifference},
+		Choices: aiVibeChoiceTally{
+			AMuchMoreHuman: row.VotesAMuchMoreHuman, AMoreHuman: row.VotesAMoreHuman, ASlightlyMoreHuman: row.VotesASlightlyMoreHuman,
+			NoDifference: row.VotesNoDifference, BSlightlyMoreHuman: row.VotesBSlightlyMoreHuman,
+			BMoreHuman: row.VotesBMoreHuman, BMuchMoreHuman: row.VotesBMuchMoreHuman,
+		},
 		Flags: aiVibeFlagTallies{
 			A: map[string]int64{
 				"does_not_sound_human":   row.ADoesNotSoundHuman,
