@@ -5,6 +5,7 @@ CREATE TABLE ai_vibe_checks (
   response_b JSONB NOT NULL,
   model_a TEXT NOT NULL,
   model_b TEXT NOT NULL,
+  image_url TEXT,
   status TEXT NOT NULL DEFAULT 'draft',
   published_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

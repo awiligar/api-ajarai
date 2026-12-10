@@ -12,17 +12,18 @@ import (
 )
 
 const createAIVibeCheck = `-- name: CreateAIVibeCheck :one
-INSERT INTO ai_vibe_checks (prompt, response_a, response_b, model_a, model_b)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, prompt, response_a, response_b, model_a, model_b, status, published_at, created_at, updated_at
+INSERT INTO ai_vibe_checks (prompt, response_a, response_b, model_a, model_b, image_url)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 `
 
 type CreateAIVibeCheckParams struct {
-	Prompt    []byte `json:"prompt"`
-	ResponseA []byte `json:"response_a"`
-	ResponseB []byte `json:"response_b"`
-	ModelA    string `json:"model_a"`
-	ModelB    string `json:"model_b"`
+	Prompt    []byte      `json:"prompt"`
+	ResponseA []byte      `json:"response_a"`
+	ResponseB []byte      `json:"response_b"`
+	ModelA    string      `json:"model_a"`
+	ModelB    string      `json:"model_b"`
+	ImageUrl  pgtype.Text `json:"image_url"`
 }
 
 func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckParams) (AiVibeCheck, error) {
@@ -32,6 +33,7 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 		arg.ResponseB,
 		arg.ModelA,
 		arg.ModelB,
+		arg.ImageUrl,
 	)
 	var i AiVibeCheck
 	err := row.Scan(
@@ -41,6 +43,7 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
 		&i.CreatedAt,
@@ -50,7 +53,7 @@ func (q *Queries) CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckPa
 }
 
 const getAIVibeCheck = `-- name: GetAIVibeCheck :one
-SELECT id, prompt, response_a, response_b, model_a, model_b, status, published_at, created_at, updated_at
+SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 `
@@ -65,6 +68,7 @@ func (q *Queries) GetAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeChe
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
 		&i.CreatedAt,
@@ -74,7 +78,7 @@ func (q *Queries) GetAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeChe
 }
 
 const getAIVibeCheckForUpdate = `-- name: GetAIVibeCheckForUpdate :one
-SELECT id, prompt, response_a, response_b, model_a, model_b, status, published_at, created_at, updated_at
+SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 WHERE id = $1
 FOR UPDATE
@@ -90,6 +94,7 @@ func (q *Queries) GetAIVibeCheckForUpdate(ctx context.Context, id pgtype.UUID) (
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
 		&i.CreatedAt,
@@ -157,7 +162,7 @@ func (q *Queries) GetAIVibeCheckResults(ctx context.Context, arg GetAIVibeCheckR
 }
 
 const getPublicAIVibeCheck = `-- name: GetPublicAIVibeCheck :one
-SELECT id, prompt, response_a, response_b
+SELECT id, prompt, response_a, response_b, image_url
 FROM ai_vibe_checks
 WHERE id = $1
   AND status = 'published'
@@ -169,6 +174,7 @@ type GetPublicAIVibeCheckRow struct {
 	Prompt    []byte      `json:"prompt"`
 	ResponseA []byte      `json:"response_a"`
 	ResponseB []byte      `json:"response_b"`
+	ImageUrl  pgtype.Text `json:"image_url"`
 }
 
 func (q *Queries) GetPublicAIVibeCheck(ctx context.Context, id pgtype.UUID) (GetPublicAIVibeCheckRow, error) {
@@ -179,6 +185,7 @@ func (q *Queries) GetPublicAIVibeCheck(ctx context.Context, id pgtype.UUID) (Get
 		&i.Prompt,
 		&i.ResponseA,
 		&i.ResponseB,
+		&i.ImageUrl,
 	)
 	return i, err
 }
@@ -199,7 +206,7 @@ func (q *Queries) HideAIVibeCheck(ctx context.Context, id pgtype.UUID) (int64, e
 }
 
 const listAIVibeChecks = `-- name: ListAIVibeChecks :many
-SELECT id, prompt, response_a, response_b, model_a, model_b, status, published_at, created_at, updated_at
+SELECT id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 FROM ai_vibe_checks
 ORDER BY created_at DESC, id
 `
@@ -220,6 +227,7 @@ func (q *Queries) ListAIVibeChecks(ctx context.Context) ([]AiVibeCheck, error) {
 			&i.ResponseB,
 			&i.ModelA,
 			&i.ModelB,
+			&i.ImageUrl,
 			&i.Status,
 			&i.PublishedAt,
 			&i.CreatedAt,
@@ -278,7 +286,7 @@ SET status = 'published',
     published_at = NOW(),
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, prompt, response_a, response_b, model_a, model_b, status, published_at, created_at, updated_at
+RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 `
 
 func (q *Queries) PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeCheck, error) {
@@ -291,6 +299,7 @@ func (q *Queries) PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVib
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
 		&i.CreatedAt,
@@ -306,9 +315,10 @@ SET prompt = $2,
     response_b = $4,
     model_a = $5,
     model_b = $6,
+    image_url = $7,
     updated_at = NOW()
 WHERE id = $1 AND status = 'draft'
-RETURNING id, prompt, response_a, response_b, model_a, model_b, status, published_at, created_at, updated_at
+RETURNING id, prompt, response_a, response_b, model_a, model_b, image_url, status, published_at, created_at, updated_at
 `
 
 type UpdateAIVibeCheckParams struct {
@@ -318,6 +328,7 @@ type UpdateAIVibeCheckParams struct {
 	ResponseB []byte      `json:"response_b"`
 	ModelA    string      `json:"model_a"`
 	ModelB    string      `json:"model_b"`
+	ImageUrl  pgtype.Text `json:"image_url"`
 }
 
 func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckParams) (AiVibeCheck, error) {
@@ -328,6 +339,7 @@ func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckPa
 		arg.ResponseB,
 		arg.ModelA,
 		arg.ModelB,
+		arg.ImageUrl,
 	)
 	var i AiVibeCheck
 	err := row.Scan(
@@ -337,6 +349,7 @@ func (q *Queries) UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckPa
 		&i.ResponseB,
 		&i.ModelA,
 		&i.ModelB,
+		&i.ImageUrl,
 		&i.Status,
 		&i.PublishedAt,
 		&i.CreatedAt,

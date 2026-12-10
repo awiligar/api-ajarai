@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ type aiVibeCheckRequest struct {
 	ResponseB map[string]string `json:"response_b"`
 	ModelA    string            `json:"model_a"`
 	ModelB    string            `json:"model_b"`
+	ImageURL  *string           `json:"image_url"`
 }
 
 type aiVibeCheckAdminResponse struct {
@@ -55,6 +57,7 @@ type aiVibeCheckAdminResponse struct {
 	ResponseB   map[string]string `json:"response_b"`
 	ModelA      string            `json:"model_a"`
 	ModelB      string            `json:"model_b"`
+	ImageURL    *string           `json:"image_url"`
 	Status      string            `json:"status"`
 	PublishedAt *string           `json:"published_at"`
 	CreatedAt   string            `json:"created_at"`
@@ -91,6 +94,7 @@ type aiVibePublicResponse struct {
 	Prompt            string             `json:"prompt"`
 	ResponseA         string             `json:"response_a"`
 	ResponseB         string             `json:"response_b"`
+	ImageURL          *string            `json:"image_url"`
 	SelectionStrategy string             `json:"selection_strategy,omitempty"`
 	Results           aiVibeCheckResults `json:"results"`
 }
@@ -180,9 +184,9 @@ func (h *aiVibeCheckHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	patch, ok := decodePatch(w, r, aiVibeCheckBodyLimit,
 		map[string]struct{}{
-			"prompt": {}, "response_a": {}, "response_b": {}, "model_a": {}, "model_b": {},
+			"prompt": {}, "response_a": {}, "response_b": {}, "model_a": {}, "model_b": {}, "image_url": {},
 		},
-		map[string]struct{}{},
+		map[string]struct{}{"image_url": {}},
 	)
 	if !ok {
 		return
@@ -228,7 +232,7 @@ func (h *aiVibeCheckHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	check, err := queries.UpdateAIVibeCheck(r.Context(), db.UpdateAIVibeCheckParams{
 		ID: id, Prompt: params.Prompt, ResponseA: params.ResponseA, ResponseB: params.ResponseB,
-		ModelA: params.ModelA, ModelB: params.ModelB,
+		ModelA: params.ModelA, ModelB: params.ModelB, ImageUrl: params.ImageUrl,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "ai-vibe-check-not-draft")
@@ -395,7 +399,8 @@ func (h *aiVibeCheckHandler) publicResponse(r *http.Request, queries *db.Queries
 		return aiVibePublicResponse{}, err
 	}
 	return aiVibePublicResponse{
-		ID: id.String(), Locale: locale, Prompt: prompt, ResponseA: responseA, ResponseB: responseB, Results: results,
+		ID: id.String(), Locale: locale, Prompt: prompt, ResponseA: responseA, ResponseB: responseB,
+		ImageURL: textPointer(check.ImageUrl), Results: results,
 	}, nil
 }
 
@@ -518,6 +523,11 @@ func parseAIVibeCheckID(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bo
 func validateAIVibeCheckRequest(w http.ResponseWriter, request aiVibeCheckRequest) (db.CreateAIVibeCheckParams, bool) {
 	request.ModelA = strings.TrimSpace(request.ModelA)
 	request.ModelB = strings.TrimSpace(request.ModelB)
+	request.ImageURL = cleanOptionalText(request.ImageURL)
+	if request.ImageURL != nil && !validAIVibeCheckImageURL(*request.ImageURL) {
+		writeError(w, http.StatusBadRequest, "invalid-image-url")
+		return db.CreateAIVibeCheckParams{}, false
+	}
 	if !validAIVibeCheckI18n(request.Prompt, 10000) {
 		writeError(w, http.StatusBadRequest, "invalid-prompt")
 		return db.CreateAIVibeCheckParams{}, false
@@ -543,7 +553,16 @@ func validateAIVibeCheckRequest(w http.ResponseWriter, request aiVibeCheckReques
 	responseB, _ := json.Marshal(request.ResponseB)
 	return db.CreateAIVibeCheckParams{
 		Prompt: prompt, ResponseA: responseA, ResponseB: responseB, ModelA: request.ModelA, ModelB: request.ModelB,
+		ImageUrl: textValue(request.ImageURL),
 	}, true
+}
+
+func validAIVibeCheckImageURL(value string) bool {
+	if len(value) > 2048 {
+		return false
+	}
+	parsed, err := url.ParseRequestURI(value)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }
 
 func validAIVibeCheckI18n(value map[string]string, maxBytes int) bool {
@@ -732,7 +751,7 @@ func toAIVibeCheckAdminResponse(check db.AiVibeCheck) (aiVibeCheckAdminResponse,
 	}
 	return aiVibeCheckAdminResponse{
 		ID: check.ID.String(), Prompt: request.Prompt, ResponseA: request.ResponseA, ResponseB: request.ResponseB,
-		ModelA: request.ModelA, ModelB: request.ModelB, Status: check.Status, PublishedAt: publishedAt,
+		ModelA: request.ModelA, ModelB: request.ModelB, ImageURL: request.ImageURL, Status: check.Status, PublishedAt: publishedAt,
 		CreatedAt: check.CreatedAt.Time.UTC().Format(time.RFC3339),
 		UpdatedAt: check.UpdatedAt.Time.UTC().Format(time.RFC3339),
 	}, nil
@@ -751,6 +770,7 @@ func aiVibeCheckToRequest(check db.AiVibeCheck) (aiVibeCheckRequest, error) {
 	}
 	return aiVibeCheckRequest{
 		Prompt: prompt, ResponseA: responseA, ResponseB: responseB, ModelA: check.ModelA, ModelB: check.ModelB,
+		ImageURL: textPointer(check.ImageUrl),
 	}, nil
 }
 
