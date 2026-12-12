@@ -15,14 +15,14 @@ const createArticle = `-- name: CreateArticle :one
 INSERT INTO articles (
   kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
   estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-  platform_id, status, is_featured, sort_order, published_at, author_id, access
+  platform_id, category_id, status, is_featured, sort_order, published_at, author_id, access
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-  $17, $18, $19, $20, $21, $22, $23
+  $17, $18, $19, $20, $21, $22, $23, $24
 )
 RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
           estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-          platform_id, status, is_featured, sort_order, published_at, author_id, access,
+          platform_id, category_id, status, is_featured, sort_order, published_at, author_id, access,
           created_at, updated_at
 `
 
@@ -44,6 +44,7 @@ type CreateArticleParams struct {
 	AllowInteraction bool               `json:"allow_interaction"`
 	Excerpt          []byte             `json:"excerpt"`
 	PlatformID       pgtype.UUID        `json:"platform_id"`
+	CategoryID       pgtype.UUID        `json:"category_id"`
 	Status           string             `json:"status"`
 	IsFeatured       bool               `json:"is_featured"`
 	SortOrder        int32              `json:"sort_order"`
@@ -71,6 +72,7 @@ func (q *Queries) CreateArticle(ctx context.Context, arg CreateArticleParams) (A
 		arg.AllowInteraction,
 		arg.Excerpt,
 		arg.PlatformID,
+		arg.CategoryID,
 		arg.Status,
 		arg.IsFeatured,
 		arg.SortOrder,
@@ -98,6 +100,7 @@ func (q *Queries) CreateArticle(ctx context.Context, arg CreateArticleParams) (A
 		&i.AllowInteraction,
 		&i.Excerpt,
 		&i.PlatformID,
+		&i.CategoryID,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -113,7 +116,7 @@ func (q *Queries) CreateArticle(ctx context.Context, arg CreateArticleParams) (A
 const getArticleByKindAndSlug = `-- name: GetArticleByKindAndSlug :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, sort_order, published_at, author_id, access,
+       platform_id, category_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1 AND slug = $2
@@ -146,6 +149,7 @@ func (q *Queries) GetArticleByKindAndSlug(ctx context.Context, arg GetArticleByK
 		&i.AllowInteraction,
 		&i.Excerpt,
 		&i.PlatformID,
+		&i.CategoryID,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -161,7 +165,7 @@ func (q *Queries) GetArticleByKindAndSlug(ctx context.Context, arg GetArticleByK
 const getArticleForUpdate = `-- name: GetArticleForUpdate :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, sort_order, published_at, author_id, access,
+       platform_id, category_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1 AND slug = $2
@@ -195,6 +199,7 @@ func (q *Queries) GetArticleForUpdate(ctx context.Context, arg GetArticleForUpda
 		&i.AllowInteraction,
 		&i.Excerpt,
 		&i.PlatformID,
+		&i.CategoryID,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -210,7 +215,7 @@ func (q *Queries) GetArticleForUpdate(ctx context.Context, arg GetArticleForUpda
 const getPublicArticleByKindAndSlug = `-- name: GetPublicArticleByKindAndSlug :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, sort_order, published_at, author_id, access,
+       platform_id, category_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1
@@ -246,6 +251,7 @@ func (q *Queries) GetPublicArticleByKindAndSlug(ctx context.Context, arg GetPubl
 		&i.AllowInteraction,
 		&i.Excerpt,
 		&i.PlatformID,
+		&i.CategoryID,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
@@ -279,17 +285,26 @@ func (q *Queries) HideArticle(ctx context.Context, arg HideArticleParams) (int64
 }
 
 const listArticles = `-- name: ListArticles :many
-SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, sort_order, published_at, author_id, access,
-       created_at, updated_at
+SELECT articles.id, articles.kind, articles.slug, articles.schema_version, articles.title, articles.summary,
+       articles.description, articles.cover_url, articles.youtube_id, articles.body_md, articles.blocks,
+       articles.estimated_minutes, articles.tags, articles.difficulty, articles.show_progress,
+       articles.allow_interaction, articles.excerpt, articles.platform_id, articles.category_id,
+       articles.status, articles.is_featured, articles.sort_order, articles.published_at,
+       articles.author_id, articles.access, articles.created_at, articles.updated_at
 FROM articles
-WHERE ($1 = '' OR kind = $1)
-ORDER BY sort_order ASC, created_at DESC, kind ASC, slug ASC
+JOIN categories ON categories.id = articles.category_id
+WHERE ($1::text = '' OR articles.kind = $1::text)
+  AND ($2::text = '' OR categories.slug = $2::text)
+ORDER BY articles.sort_order ASC, articles.created_at DESC, articles.kind ASC, articles.slug ASC
 `
 
-func (q *Queries) ListArticles(ctx context.Context, dollar_1 interface{}) ([]Article, error) {
-	rows, err := q.db.Query(ctx, listArticles, dollar_1)
+type ListArticlesParams struct {
+	Kind         string `json:"kind"`
+	CategorySlug string `json:"category_slug"`
+}
+
+func (q *Queries) ListArticles(ctx context.Context, arg ListArticlesParams) ([]Article, error) {
+	rows, err := q.db.Query(ctx, listArticles, arg.Kind, arg.CategorySlug)
 	if err != nil {
 		return nil, err
 	}
@@ -316,6 +331,7 @@ func (q *Queries) ListArticles(ctx context.Context, dollar_1 interface{}) ([]Art
 			&i.AllowInteraction,
 			&i.Excerpt,
 			&i.PlatformID,
+			&i.CategoryID,
 			&i.Status,
 			&i.IsFeatured,
 			&i.SortOrder,
@@ -336,19 +352,28 @@ func (q *Queries) ListArticles(ctx context.Context, dollar_1 interface{}) ([]Art
 }
 
 const listPublicArticles = `-- name: ListPublicArticles :many
-SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
-       estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, sort_order, published_at, author_id, access,
-       created_at, updated_at
+SELECT articles.id, articles.kind, articles.slug, articles.schema_version, articles.title, articles.summary,
+       articles.description, articles.cover_url, articles.youtube_id, articles.body_md, articles.blocks,
+       articles.estimated_minutes, articles.tags, articles.difficulty, articles.show_progress,
+       articles.allow_interaction, articles.excerpt, articles.platform_id, articles.category_id,
+       articles.status, articles.is_featured, articles.sort_order, articles.published_at,
+       articles.author_id, articles.access, articles.created_at, articles.updated_at
 FROM articles
-WHERE kind = $1
-  AND status = 'published'
-  AND (published_at IS NULL OR published_at <= NOW())
-ORDER BY is_featured DESC, sort_order ASC, COALESCE(published_at, created_at) DESC, slug ASC
+JOIN categories ON categories.id = articles.category_id
+WHERE articles.kind = $1::text
+  AND ($2::text = '' OR categories.slug = $2::text)
+  AND articles.status = 'published'
+  AND (articles.published_at IS NULL OR articles.published_at <= NOW())
+ORDER BY articles.is_featured DESC, articles.sort_order ASC, COALESCE(articles.published_at, articles.created_at) DESC, articles.slug ASC
 `
 
-func (q *Queries) ListPublicArticles(ctx context.Context, kind string) ([]Article, error) {
-	rows, err := q.db.Query(ctx, listPublicArticles, kind)
+type ListPublicArticlesParams struct {
+	Kind         string `json:"kind"`
+	CategorySlug string `json:"category_slug"`
+}
+
+func (q *Queries) ListPublicArticles(ctx context.Context, arg ListPublicArticlesParams) ([]Article, error) {
+	rows, err := q.db.Query(ctx, listPublicArticles, arg.Kind, arg.CategorySlug)
 	if err != nil {
 		return nil, err
 	}
@@ -375,6 +400,7 @@ func (q *Queries) ListPublicArticles(ctx context.Context, kind string) ([]Articl
 			&i.AllowInteraction,
 			&i.Excerpt,
 			&i.PlatformID,
+			&i.CategoryID,
 			&i.Status,
 			&i.IsFeatured,
 			&i.SortOrder,
@@ -412,16 +438,17 @@ SET slug = $3,
     allow_interaction = $16,
     excerpt = $17,
     platform_id = $18,
-    status = $19,
-    is_featured = $20,
-    sort_order = $21,
-    published_at = $22,
-    access = $23,
+    category_id = $19,
+    status = $20,
+    is_featured = $21,
+    sort_order = $22,
+    published_at = $23,
+    access = $24,
     updated_at = NOW()
 WHERE kind = $1 AND slug = $2
 RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
           estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-          platform_id, status, is_featured, sort_order, published_at, author_id, access,
+          platform_id, category_id, status, is_featured, sort_order, published_at, author_id, access,
           created_at, updated_at
 `
 
@@ -444,6 +471,7 @@ type UpdateArticleParams struct {
 	AllowInteraction bool               `json:"allow_interaction"`
 	Excerpt          []byte             `json:"excerpt"`
 	PlatformID       pgtype.UUID        `json:"platform_id"`
+	CategoryID       pgtype.UUID        `json:"category_id"`
 	Status           string             `json:"status"`
 	IsFeatured       bool               `json:"is_featured"`
 	SortOrder        int32              `json:"sort_order"`
@@ -471,6 +499,7 @@ func (q *Queries) UpdateArticle(ctx context.Context, arg UpdateArticleParams) (A
 		arg.AllowInteraction,
 		arg.Excerpt,
 		arg.PlatformID,
+		arg.CategoryID,
 		arg.Status,
 		arg.IsFeatured,
 		arg.SortOrder,
@@ -497,6 +526,7 @@ func (q *Queries) UpdateArticle(ctx context.Context, arg UpdateArticleParams) (A
 		&i.AllowInteraction,
 		&i.Excerpt,
 		&i.PlatformID,
+		&i.CategoryID,
 		&i.Status,
 		&i.IsFeatured,
 		&i.SortOrder,
