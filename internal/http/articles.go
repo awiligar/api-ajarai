@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -37,6 +38,7 @@ type articleRequest struct {
 	AllowInteraction *bool             `json:"allow_interaction"`
 	Excerpt          map[string]string `json:"excerpt"`
 	PlatformID       *string           `json:"platform_id"`
+	Category         string            `json:"category"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
 	SortOrder        int32             `json:"sort_order"`
@@ -62,9 +64,10 @@ type articleResponse struct {
 	Difficulty       *string           `json:"difficulty,omitempty"`
 	ShowProgress     *bool             `json:"show_progress,omitempty"`
 	AllowInteraction *bool             `json:"allow_interaction,omitempty"`
-	Excerpt          map[string]string `json:"excerpt,omitempty"`
-	PlatformID       *string           `json:"platform_id"`
-	Status           string            `json:"status"`
+	Excerpt          map[string]string       `json:"excerpt,omitempty"`
+	PlatformID       *string                 `json:"platform_id"`
+	Category         articleCategoryResponse `json:"category"`
+	Status           string                  `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
 	SortOrder        int32             `json:"sort_order"`
 	PublishedAt      *string           `json:"published_at"`
@@ -81,9 +84,24 @@ func newArticleHandler(pool *pgxpool.Pool) *articleHandler {
 
 func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		articles, err := db.New(h.pool).ListPublicArticles(r.Context(), kind)
+		categorySlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("category")))
+		if categorySlug != "" && !slugPattern.MatchString(categorySlug) {
+			writeError(w, http.StatusBadRequest, "invalid-category")
+			return
+		}
+		queries := db.New(h.pool)
+		articles, err := queries.ListPublicArticles(r.Context(), db.ListPublicArticlesParams{
+			Kind:         kind,
+			CategorySlug: categorySlug,
+		})
 		if err != nil {
 			log.Printf("list public articles failed: %v", err)
+			writeError(w, http.StatusInternalServerError, "articles-list-failed")
+			return
+		}
+		categoriesByID, err := articleCategoriesByID(r.Context(), queries, articles)
+		if err != nil {
+			log.Printf("list article categories failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "articles-list-failed")
 			return
 		}
@@ -102,7 +120,7 @@ func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 
 		response := make([]articleResponse, 0, len(articles))
 		for _, article := range articles {
-			response = append(response, toPublicArticleResponse(article, isPlus))
+			response = append(response, toPublicArticleResponse(article, categoriesByID[article.CategoryID.String()], isPlus))
 		}
 		writeJSON(w, http.StatusOK, "articles-listed", response)
 	}
@@ -110,7 +128,8 @@ func (h *articleHandler) listPublic(kind string) http.HandlerFunc {
 
 func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		article, err := db.New(h.pool).GetPublicArticleByKindAndSlug(r.Context(), db.GetPublicArticleByKindAndSlugParams{
+		queries := db.New(h.pool)
+		article, err := queries.GetPublicArticleByKindAndSlug(r.Context(), db.GetPublicArticleByKindAndSlugParams{
 			Kind: kind,
 			Slug: chi.URLParam(r, "slug"),
 		})
@@ -123,6 +142,10 @@ func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "article-get-failed")
 			return
 		}
+		category, ok := articleCategoryByID(r.Context(), w, queries, article.CategoryID, "article-get-failed")
+		if !ok {
+			return
+		}
 		isPlus := false
 		if article.Kind == "academy" && article.Access == "plus" {
 			isPlus, err = h.currentUserPlusStatus(r)
@@ -132,7 +155,7 @@ func (h *articleHandler) getPublic(kind string) http.HandlerFunc {
 				return
 			}
 		}
-		writeJSON(w, http.StatusOK, "article-retrieved", toPublicArticleResponse(article, isPlus))
+		writeJSON(w, http.StatusOK, "article-retrieved", toPublicArticleResponse(article, category, isPlus))
 	}
 }
 
@@ -145,18 +168,27 @@ func (h *articleHandler) listAdmin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid-kind")
 		return
 	}
-	articles, err := db.New(h.pool).ListArticles(r.Context(), kind)
+	categorySlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("category")))
+	if categorySlug != "" && !slugPattern.MatchString(categorySlug) {
+		writeError(w, http.StatusBadRequest, "invalid-category")
+		return
+	}
+	articles, err := db.New(h.pool).ListArticles(r.Context(), db.ListArticlesParams{
+		Kind:         kind,
+		CategorySlug: categorySlug,
+	})
 	if err != nil {
 		log.Printf("list admin articles failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "articles-list-failed")
 		return
 	}
-	h.writeList(w, articles)
+	h.writeList(w, r, articles)
 }
 
 func (h *articleHandler) getAdmin(w http.ResponseWriter, r *http.Request) {
 	kind := chi.URLParam(r, "kind")
-	article, err := db.New(h.pool).GetArticleByKindAndSlug(r.Context(), db.GetArticleByKindAndSlugParams{
+	queries := db.New(h.pool)
+	article, err := queries.GetArticleByKindAndSlug(r.Context(), db.GetArticleByKindAndSlugParams{
 		Kind: kind,
 		Slug: chi.URLParam(r, "slug"),
 	})
@@ -169,7 +201,11 @@ func (h *articleHandler) getAdmin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "article-get-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, "article-retrieved", toArticleResponse(article))
+	category, ok := articleCategoryByID(r.Context(), w, queries, article.CategoryID, "article-get-failed")
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, "article-retrieved", toArticleResponse(article, category))
 }
 
 func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
@@ -179,11 +215,17 @@ func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := chi.URLParam(r, "kind")
-	params, ok := validateArticleRequest(w, kind, request)
+	params, categorySlug, ok := validateArticleRequest(w, kind, request)
 	if !ok {
 		return
 	}
-	if !validateArticleAIVibeCheckBlocks(w, r, db.New(h.pool), kind, params.Status, params.Blocks) {
+	queries := db.New(h.pool)
+	category, categoryResp, ok := resolveArticleCategory(r.Context(), w, queries, categorySlug)
+	if !ok {
+		return
+	}
+	params.CategoryID = category.ID
+	if !validateArticleAIVibeCheckBlocks(w, r, queries, kind, params.Status, params.Blocks) {
 		return
 	}
 
@@ -195,7 +237,7 @@ func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	params.AuthorID = authorID
 
-	article, err := db.New(h.pool).CreateArticle(r.Context(), params)
+	article, err := queries.CreateArticle(r.Context(), params)
 	if isUniqueViolation(err) {
 		writeError(w, http.StatusConflict, "article-slug-conflict")
 		return
@@ -209,7 +251,7 @@ func (h *articleHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "article-create-failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, "article-created", toArticleResponse(article))
+	writeJSON(w, http.StatusCreated, "article-created", toArticleResponse(article, categoryResp))
 }
 
 func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +260,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 	patch, ok := decodePatch(w, r, 1<<20,
 		map[string]struct{}{
 			"slug": {}, "title": {}, "summary": {}, "cover_url": {}, "youtube_id": {},
-			"body_md": {}, "blocks": {}, "platform_id": {}, "status": {},
+			"body_md": {}, "blocks": {}, "platform_id": {}, "category": {}, "status": {},
 			"is_featured": {}, "sort_order": {}, "published_at": {}, "access": {}, "schema_version": {},
 			"description": {}, "estimated_minutes": {}, "tags": {}, "difficulty": {},
 			"show_progress": {}, "allow_interaction": {}, "excerpt": {},
@@ -250,7 +292,13 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
-	request, err := articleToRequest(current)
+	currentCategory, err := queries.GetCategoryByID(r.Context(), current.CategoryID)
+	if err != nil {
+		log.Printf("get article category before update failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "article-update-failed")
+		return
+	}
+	request, err := articleToRequest(current, currentCategory)
 	if err != nil {
 		log.Printf("decode article before update failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "article-update-failed")
@@ -266,7 +314,11 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid-request")
 		return
 	}
-	params, ok := validateArticleRequest(w, kind, request)
+	params, categorySlug, ok := validateArticleRequest(w, kind, request)
+	if !ok {
+		return
+	}
+	category, categoryResp, ok := resolveArticleCategory(r.Context(), w, queries, categorySlug)
 	if !ok {
 		return
 	}
@@ -292,6 +344,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		AllowInteraction: params.AllowInteraction,
 		Excerpt:          params.Excerpt,
 		PlatformID:       params.PlatformID,
+		CategoryID:       category.ID,
 		Status:           params.Status,
 		IsFeatured:       params.IsFeatured,
 		SortOrder:        params.SortOrder,
@@ -316,7 +369,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "article-update-failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, "article-updated", toArticleResponse(article))
+	writeJSON(w, http.StatusOK, "article-updated", toArticleResponse(article, categoryResp))
 }
 
 func (h *articleHandler) delete(w http.ResponseWriter, r *http.Request) {
@@ -335,10 +388,16 @@ func (h *articleHandler) delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *articleHandler) writeList(w http.ResponseWriter, articles []db.Article) {
+func (h *articleHandler) writeList(w http.ResponseWriter, r *http.Request, articles []db.Article) {
+	categoriesByID, err := articleCategoriesByID(r.Context(), db.New(h.pool), articles)
+	if err != nil {
+		log.Printf("list article categories failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "articles-list-failed")
+		return
+	}
 	response := make([]articleResponse, 0, len(articles))
 	for _, article := range articles {
-		response = append(response, toArticleResponse(article))
+		response = append(response, toArticleResponse(article, categoriesByID[article.CategoryID.String()]))
 	}
 	writeJSON(w, http.StatusOK, "articles-listed", response)
 }
@@ -358,12 +417,16 @@ func (h *articleHandler) currentUserPlusStatus(r *http.Request) (bool, error) {
 	return user.IsPlus, nil
 }
 
-func validateArticleRequest(w http.ResponseWriter, kind string, request articleRequest) (db.CreateArticleParams, bool) {
+func validateArticleRequest(w http.ResponseWriter, kind string, request articleRequest) (db.CreateArticleParams, string, bool) {
 	if kind != "blog" && kind != "academy" {
 		writeError(w, http.StatusBadRequest, "invalid-kind")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	request.Slug = strings.ToLower(strings.TrimSpace(request.Slug))
+	request.Category = strings.ToLower(strings.TrimSpace(request.Category))
+	if request.Category == "" {
+		request.Category = uncategorizedCategorySlug
+	}
 	request.Type = strings.TrimSpace(request.Type)
 	request.SchemaVersion = strings.TrimSpace(request.SchemaVersion)
 	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
@@ -381,43 +444,47 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	if kind == "academy" {
 		if request.Type != "" && request.Type != "academy_article" {
 			writeError(w, http.StatusBadRequest, "invalid-type")
-			return db.CreateArticleParams{}, false
+			return db.CreateArticleParams{}, "", false
 		}
 		request.Type = "academy_article"
 	}
 	if !slugPattern.MatchString(request.Slug) {
 		writeError(w, http.StatusBadRequest, "invalid-slug")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
+	}
+	if !slugPattern.MatchString(request.Category) {
+		writeError(w, http.StatusBadRequest, "invalid-category")
+		return db.CreateArticleParams{}, "", false
 	}
 	if len(request.SchemaVersion) > 32 {
 		writeError(w, http.StatusBadRequest, "invalid-schema-version")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if !validI18n(request.Title) {
 		writeError(w, http.StatusBadRequest, "invalid-title")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if !validI18n(request.Summary) {
 		writeError(w, http.StatusBadRequest, "invalid-summary")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if request.Excerpt != nil && !validI18n(request.Excerpt) {
 		writeError(w, http.StatusBadRequest, "invalid-excerpt")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if request.Description != nil && !validI18n(request.Description) {
 		writeError(w, http.StatusBadRequest, "invalid-description")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if request.EstimatedMinutes < 0 {
 		writeError(w, http.StatusBadRequest, "invalid-estimated-minutes")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	for i := range request.Tags {
 		request.Tags[i] = strings.TrimSpace(request.Tags[i])
 		if request.Tags[i] == "" {
 			writeError(w, http.StatusBadRequest, "invalid-tags")
-			return db.CreateArticleParams{}, false
+			return db.CreateArticleParams{}, "", false
 		}
 	}
 	if request.Tags == nil {
@@ -425,15 +492,15 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	}
 	if request.Status != "draft" && request.Status != "published" && request.Status != "hidden" {
 		writeError(w, http.StatusBadRequest, "invalid-status")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if request.Access != "free" && request.Access != "plus" {
 		writeError(w, http.StatusBadRequest, "invalid-access")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 	if kind != "academy" && request.Access != "free" {
 		writeError(w, http.StatusBadRequest, "invalid-access")
-		return db.CreateArticleParams{}, false
+		return db.CreateArticleParams{}, "", false
 	}
 
 	var bodyMD []byte
@@ -441,18 +508,18 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	if kind == "blog" {
 		if !validI18n(request.BodyMD) {
 			writeError(w, http.StatusBadRequest, "invalid-body-md")
-			return db.CreateArticleParams{}, false
+			return db.CreateArticleParams{}, "", false
 		}
 		bodyMD, _ = json.Marshal(request.BodyMD)
 	} else {
 		if len(strings.TrimSpace(string(request.Blocks))) == 0 {
 			writeError(w, http.StatusBadRequest, "blocks-required")
-			return db.CreateArticleParams{}, false
+			return db.CreateArticleParams{}, "", false
 		}
 		var blockObjects []map[string]any
 		if err := json.Unmarshal(request.Blocks, &blockObjects); err != nil || blockObjects == nil {
 			writeError(w, http.StatusBadRequest, "invalid-blocks")
-			return db.CreateArticleParams{}, false
+			return db.CreateArticleParams{}, "", false
 		}
 		blocks, _ = json.Marshal(blockObjects)
 	}
@@ -482,7 +549,7 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 	if request.PlatformID != nil {
 		if err := platformID.Scan(strings.TrimSpace(*request.PlatformID)); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid-platform-id")
-			return db.CreateArticleParams{}, false
+			return db.CreateArticleParams{}, "", false
 		}
 	}
 
@@ -502,14 +569,86 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		AllowInteraction: allowInteraction, Excerpt: excerpt,
 		PlatformID: platformID, Status: request.Status, IsFeatured: request.IsFeatured,
 		SortOrder: request.SortOrder, PublishedAt: publishedAt, Access: request.Access,
-	}, true
+	}, request.Category, true
 }
 
-func articleToRequest(article db.Article) (articleRequest, error) {
+func resolveArticleCategory(ctx context.Context, w http.ResponseWriter, queries db.Querier, slug string) (db.Category, articleCategoryResponse, bool) {
+	category, err := queries.GetCategoryBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusBadRequest, "unknown-category")
+		return db.Category{}, articleCategoryResponse{}, false
+	}
+	if err != nil {
+		log.Printf("resolve article category %q failed: %v", slug, err)
+		writeError(w, http.StatusInternalServerError, "category-validation-failed")
+		return db.Category{}, articleCategoryResponse{}, false
+	}
+	resp, err := toArticleCategoryResponse(category)
+	if err != nil {
+		log.Printf("decode article category %q failed: %v", category.Slug, err)
+		writeError(w, http.StatusInternalServerError, "category-validation-failed")
+		return db.Category{}, articleCategoryResponse{}, false
+	}
+	return category, resp, true
+}
+
+func articleCategoryByID(ctx context.Context, w http.ResponseWriter, queries db.Querier, categoryID pgtype.UUID, errCode string) (articleCategoryResponse, bool) {
+	category, err := queries.GetCategoryByID(ctx, categoryID)
+	if err != nil {
+		log.Printf("get article category failed: %v", err)
+		writeError(w, http.StatusInternalServerError, errCode)
+		return articleCategoryResponse{}, false
+	}
+	resp, err := toArticleCategoryResponse(category)
+	if err != nil {
+		log.Printf("decode article category %q failed: %v", category.Slug, err)
+		writeError(w, http.StatusInternalServerError, errCode)
+		return articleCategoryResponse{}, false
+	}
+	return resp, true
+}
+
+func articleCategoriesByID(ctx context.Context, queries db.Querier, articles []db.Article) (map[string]articleCategoryResponse, error) {
+	result := make(map[string]articleCategoryResponse)
+	if len(articles) == 0 {
+		return result, nil
+	}
+	ids := make([]pgtype.UUID, 0, len(articles))
+	seen := make(map[string]struct{}, len(articles))
+	for _, article := range articles {
+		if !article.CategoryID.Valid {
+			continue
+		}
+		key := article.CategoryID.String()
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		ids = append(ids, article.CategoryID)
+	}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	categories, err := queries.GetCategoriesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, category := range categories {
+		resp, err := toArticleCategoryResponse(category)
+		if err != nil {
+			return nil, err
+		}
+		result[category.ID.String()] = resp
+	}
+	return result, nil
+}
+
+func articleToRequest(article db.Article, category db.Category) (articleRequest, error) {
 	request := articleRequest{
 		Type:             "",
 		SchemaVersion:    article.SchemaVersion,
 		Slug:             article.Slug,
+		Category:         category.Slug,
 		EstimatedMinutes: article.EstimatedMinutes,
 		Tags:             article.Tags,
 		Difficulty:       article.Difficulty,
@@ -564,11 +703,12 @@ func articleToRequest(article db.Article) (articleRequest, error) {
 	return request, nil
 }
 
-func toArticleResponse(article db.Article) articleResponse {
+func toArticleResponse(article db.Article, category articleCategoryResponse) articleResponse {
 	response := articleResponse{
 		ID:         article.ID.String(),
 		Kind:       article.Kind,
 		Slug:       article.Slug,
+		Category:   category,
 		Status:     article.Status,
 		IsFeatured: article.IsFeatured,
 		SortOrder:  article.SortOrder,
@@ -634,8 +774,8 @@ func boolPointer(value bool) *bool {
 	return &value
 }
 
-func toPublicArticleResponse(article db.Article, isPlus bool) articleResponse {
-	response := toArticleResponse(article)
+func toPublicArticleResponse(article db.Article, category articleCategoryResponse, isPlus bool) articleResponse {
+	response := toArticleResponse(article, category)
 	if article.Kind != "academy" || article.Access != "plus" || isPlus {
 		return response
 	}

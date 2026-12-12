@@ -16,6 +16,7 @@ type Querier interface {
 	CreateAIVibeCheck(ctx context.Context, arg CreateAIVibeCheckParams) (AiVibeCheck, error)
 	CreateArticle(ctx context.Context, arg CreateArticleParams) (Article, error)
 	CreateArticleComment(ctx context.Context, arg CreateArticleCommentParams) (Comment, error)
+	CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error)
 	CreateJob(ctx context.Context, arg CreateJobParams) (Job, error)
 	CreateJobTags(ctx context.Context, arg CreateJobTagsParams) error
 	CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) (CreateMagicLinkRow, error)
@@ -31,6 +32,7 @@ type Querier interface {
 	DeactivatePlan(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteArticleComment(ctx context.Context, arg DeleteArticleCommentParams) (int64, error)
 	DeleteArticleReview(ctx context.Context, arg DeleteArticleReviewParams) (int64, error)
+	DeleteCategoryByID(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteJob(ctx context.Context, slug string) error
 	DeleteJobTagsNotIn(ctx context.Context, arg DeleteJobTagsNotInParams) error
 	DeletePlatformReview(ctx context.Context, arg DeletePlatformReviewParams) (int64, error)
@@ -47,6 +49,10 @@ type Querier interface {
 	GetArticleCommentParent(ctx context.Context, arg GetArticleCommentParentParams) (pgtype.UUID, error)
 	GetArticleForUpdate(ctx context.Context, arg GetArticleForUpdateParams) (Article, error)
 	GetArticleReviewSummary(ctx context.Context, articleID pgtype.UUID) (GetArticleReviewSummaryRow, error)
+	GetCategoriesByIDs(ctx context.Context, ids []pgtype.UUID) ([]Category, error)
+	GetCategoryByID(ctx context.Context, id pgtype.UUID) (Category, error)
+	GetCategoryBySlug(ctx context.Context, slug string) (Category, error)
+	GetCategoryForUpdate(ctx context.Context, slug string) (Category, error)
 	GetCheckoutUser(ctx context.Context, id pgtype.UUID) (GetCheckoutUserRow, error)
 	GetJobBySlug(ctx context.Context, slug string) (Job, error)
 	GetJobForUpdate(ctx context.Context, slug string) (Job, error)
@@ -72,7 +78,8 @@ type Querier interface {
 	ListActivePlatforms(ctx context.Context) ([]Platform, error)
 	ListArticleComments(ctx context.Context, articleID pgtype.UUID) ([]ListArticleCommentsRow, error)
 	ListArticleReviews(ctx context.Context, articleID pgtype.UUID) ([]ListArticleReviewsRow, error)
-	ListArticles(ctx context.Context, dollar_1 interface{}) ([]Article, error)
+	ListArticles(ctx context.Context, arg ListArticlesParams) ([]Article, error)
+	ListCategories(ctx context.Context) ([]Category, error)
 	ListJobTagsByJobID(ctx context.Context, jobID pgtype.UUID) ([]ListJobTagsByJobIDRow, error)
 	ListJobTagsByJobIDs(ctx context.Context, jobIds []pgtype.UUID) ([]ListJobTagsByJobIDsRow, error)
 	ListJobs(ctx context.Context) ([]Job, error)
@@ -81,13 +88,14 @@ type Querier interface {
 	ListPlatformWorkTypesByPlatformID(ctx context.Context, platformID pgtype.UUID) ([]string, error)
 	ListPlatformWorkTypesByPlatformIDs(ctx context.Context, platformIds []pgtype.UUID) ([]PlatformWorkType, error)
 	ListPlatforms(ctx context.Context) ([]Platform, error)
-	ListPublicArticles(ctx context.Context, kind string) ([]Article, error)
+	ListPublicArticles(ctx context.Context, arg ListPublicArticlesParams) ([]Article, error)
 	ListPublicJobs(ctx context.Context, tagSlug pgtype.Text) ([]Job, error)
 	ListPublicTags(ctx context.Context) ([]Tag, error)
 	ListTags(ctx context.Context) ([]Tag, error)
 	ListWorkTypes(ctx context.Context) ([]WorkType, error)
 	PlatformSupportsWorkType(ctx context.Context, arg PlatformSupportsWorkTypeParams) (bool, error)
 	PublishAIVibeCheck(ctx context.Context, id pgtype.UUID) (AiVibeCheck, error)
+	ReassignArticleCategory(ctx context.Context, arg ReassignArticleCategoryParams) error
 	RevokeMembershipByOrder(ctx context.Context, orderID pgtype.UUID) error
 	SetArticleCommentStatus(ctx context.Context, arg SetArticleCommentStatusParams) (int64, error)
 	SetOrderProviderRef(ctx context.Context, arg SetOrderProviderRefParams) error
@@ -95,6 +103,7 @@ type Querier interface {
 	UpdateAIVibeCheck(ctx context.Context, arg UpdateAIVibeCheckParams) (AiVibeCheck, error)
 	UpdateArticle(ctx context.Context, arg UpdateArticleParams) (Article, error)
 	UpdateArticleComment(ctx context.Context, arg UpdateArticleCommentParams) (Comment, error)
+	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateJob(ctx context.Context, arg UpdateJobParams) (Job, error)
 	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (int64, error)
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error)

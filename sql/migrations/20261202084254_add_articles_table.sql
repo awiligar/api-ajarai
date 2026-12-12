@@ -26,6 +26,7 @@ CREATE TABLE articles (
 
   -- optional link to a platform (for a referral CTA at the bottom of the article)
   platform_id UUID REFERENCES platforms (id) ON DELETE SET NULL,
+  category_id UUID NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001' REFERENCES categories (id) ON DELETE RESTRICT,
 
   status TEXT NOT NULL DEFAULT 'draft',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -60,6 +61,7 @@ CREATE TABLE articles (
 );
 
 CREATE INDEX idx_articles_listing ON articles (kind, status, is_featured DESC, sort_order, published_at DESC);
+CREATE INDEX idx_articles_category ON articles (category_id, kind, status, is_featured DESC, sort_order, published_at DESC);
 
 -- +goose Down
 DROP TABLE articles;

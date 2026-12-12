@@ -40,6 +40,16 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		r.Post("/", tags.create)
 	})
 
+	categories := newCategoryHandler(pool)
+	r.Route("/admin/categories", func(r chi.Router) {
+		r.Use(requireAdmin(pool))
+		r.Get("/", categories.list)
+		r.Get("/{slug}", categories.getAdmin)
+		r.Post("/", categories.create)
+		r.Patch("/{slug}", categories.update)
+		r.Delete("/{slug}", categories.delete)
+	})
+
 	plans := newPlanHandler(pool)
 	r.Route("/admin/plans", func(r chi.Router) {
 		r.Use(requireAdmin(pool))
@@ -100,6 +110,7 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 	r.Route("/v1", func(v1 chi.Router) {
 		v1.Get("/work-types", workTypes.list)
 		v1.Get("/tags", tags.listPublic)
+		v1.Get("/categories", categories.list)
 
 		v1.Route("/ai-vibe-checks", func(r chi.Router) {
 			r.Get("/resolve", aiVibeChecks.resolvePublic)

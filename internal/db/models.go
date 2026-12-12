@@ -65,6 +65,7 @@ type Article struct {
 	AllowInteraction bool               `json:"allow_interaction"`
 	Excerpt          []byte             `json:"excerpt"`
 	PlatformID       pgtype.UUID        `json:"platform_id"`
+	CategoryID       pgtype.UUID        `json:"category_id"`
 	Status           string             `json:"status"`
 	IsFeatured       bool               `json:"is_featured"`
 	SortOrder        int32              `json:"sort_order"`
@@ -73,6 +74,16 @@ type Article struct {
 	Access           string             `json:"access"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Category struct {
+	ID          pgtype.UUID        `json:"id"`
+	Slug        string             `json:"slug"`
+	Name        []byte             `json:"name"`
+	Description []byte             `json:"description"`
+	SortOrder   int32              `json:"sort_order"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Comment struct {
