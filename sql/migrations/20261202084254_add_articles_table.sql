@@ -29,6 +29,7 @@ CREATE TABLE articles (
 
   status TEXT NOT NULL DEFAULT 'draft',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INT NOT NULL DEFAULT 0,
   published_at TIMESTAMPTZ,
   author_id UUID REFERENCES users (id) ON DELETE SET NULL,
   access TEXT NOT NULL DEFAULT 'free',
@@ -58,7 +59,7 @@ CREATE TABLE articles (
   )
 );
 
-CREATE INDEX idx_articles_listing ON articles (kind, status, published_at DESC);
+CREATE INDEX idx_articles_listing ON articles (kind, status, is_featured DESC, sort_order, published_at DESC);
 
 -- +goose Down
 DROP TABLE articles;

@@ -39,6 +39,7 @@ type articleRequest struct {
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
+	SortOrder        int32             `json:"sort_order"`
 	PublishedAt      *time.Time        `json:"published_at"`
 	Access           string            `json:"access"`
 }
@@ -65,6 +66,7 @@ type articleResponse struct {
 	PlatformID       *string           `json:"platform_id"`
 	Status           string            `json:"status"`
 	IsFeatured       bool              `json:"is_featured"`
+	SortOrder        int32             `json:"sort_order"`
 	PublishedAt      *string           `json:"published_at"`
 	AuthorID         *string           `json:"author_id"`
 	Access           string            `json:"access"`
@@ -217,7 +219,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		map[string]struct{}{
 			"slug": {}, "title": {}, "summary": {}, "cover_url": {}, "youtube_id": {},
 			"body_md": {}, "blocks": {}, "platform_id": {}, "status": {},
-			"is_featured": {}, "published_at": {}, "access": {}, "schema_version": {},
+			"is_featured": {}, "sort_order": {}, "published_at": {}, "access": {}, "schema_version": {},
 			"description": {}, "estimated_minutes": {}, "tags": {}, "difficulty": {},
 			"show_progress": {}, "allow_interaction": {}, "excerpt": {},
 		},
@@ -292,6 +294,7 @@ func (h *articleHandler) update(w http.ResponseWriter, r *http.Request) {
 		PlatformID:       params.PlatformID,
 		Status:           params.Status,
 		IsFeatured:       params.IsFeatured,
+		SortOrder:        params.SortOrder,
 		PublishedAt:      params.PublishedAt,
 		Access:           params.Access,
 	})
@@ -498,7 +501,7 @@ func validateArticleRequest(w http.ResponseWriter, kind string, request articleR
 		Difficulty: request.Difficulty, ShowProgress: showProgress,
 		AllowInteraction: allowInteraction, Excerpt: excerpt,
 		PlatformID: platformID, Status: request.Status, IsFeatured: request.IsFeatured,
-		PublishedAt: publishedAt, Access: request.Access,
+		SortOrder: request.SortOrder, PublishedAt: publishedAt, Access: request.Access,
 	}, true
 }
 
@@ -514,6 +517,7 @@ func articleToRequest(article db.Article) (articleRequest, error) {
 		AllowInteraction: boolPointer(article.AllowInteraction),
 		Status:           article.Status,
 		IsFeatured:       article.IsFeatured,
+		SortOrder:        article.SortOrder,
 		Access:           article.Access,
 	}
 	if article.Kind == "academy" {
@@ -567,6 +571,7 @@ func toArticleResponse(article db.Article) articleResponse {
 		Slug:       article.Slug,
 		Status:     article.Status,
 		IsFeatured: article.IsFeatured,
+		SortOrder:  article.SortOrder,
 		Access:     article.Access,
 	}
 

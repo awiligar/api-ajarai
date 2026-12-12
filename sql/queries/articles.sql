@@ -1,18 +1,18 @@
 -- name: ListPublicArticles :many
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, published_at, author_id, access,
+       platform_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1
   AND status = 'published'
   AND (published_at IS NULL OR published_at <= NOW())
-ORDER BY is_featured DESC, COALESCE(published_at, created_at) DESC, slug ASC;
+ORDER BY is_featured DESC, sort_order ASC, COALESCE(published_at, created_at) DESC, slug ASC;
 
 -- name: GetPublicArticleByKindAndSlug :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, published_at, author_id, access,
+       platform_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1
@@ -23,16 +23,16 @@ WHERE kind = $1
 -- name: ListArticles :many
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, published_at, author_id, access,
+       platform_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE ($1 = '' OR kind = $1)
-ORDER BY created_at DESC, kind ASC, slug ASC;
+ORDER BY sort_order ASC, created_at DESC, kind ASC, slug ASC;
 
 -- name: GetArticleByKindAndSlug :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, published_at, author_id, access,
+       platform_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1 AND slug = $2;
@@ -40,7 +40,7 @@ WHERE kind = $1 AND slug = $2;
 -- name: GetArticleForUpdate :one
 SELECT id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
        estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-       platform_id, status, is_featured, published_at, author_id, access,
+       platform_id, status, is_featured, sort_order, published_at, author_id, access,
        created_at, updated_at
 FROM articles
 WHERE kind = $1 AND slug = $2
@@ -50,14 +50,14 @@ FOR UPDATE;
 INSERT INTO articles (
   kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
   estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-  platform_id, status, is_featured, published_at, author_id, access
+  platform_id, status, is_featured, sort_order, published_at, author_id, access
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-  $17, $18, $19, $20, $21, $22
+  $17, $18, $19, $20, $21, $22, $23
 )
 RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
           estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-          platform_id, status, is_featured, published_at, author_id, access,
+          platform_id, status, is_featured, sort_order, published_at, author_id, access,
           created_at, updated_at;
 
 -- name: UpdateArticle :one
@@ -80,13 +80,14 @@ SET slug = $3,
     platform_id = $18,
     status = $19,
     is_featured = $20,
-    published_at = $21,
-    access = $22,
+    sort_order = $21,
+    published_at = $22,
+    access = $23,
     updated_at = NOW()
 WHERE kind = $1 AND slug = $2
 RETURNING id, kind, slug, schema_version, title, summary, description, cover_url, youtube_id, body_md, blocks,
           estimated_minutes, tags, difficulty, show_progress, allow_interaction, excerpt,
-          platform_id, status, is_featured, published_at, author_id, access,
+          platform_id, status, is_featured, sort_order, published_at, author_id, access,
           created_at, updated_at;
 
 -- name: HideArticle :execrows

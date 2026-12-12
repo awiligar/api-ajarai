@@ -67,6 +67,7 @@ type Article struct {
 	PlatformID       pgtype.UUID        `json:"platform_id"`
 	Status           string             `json:"status"`
 	IsFeatured       bool               `json:"is_featured"`
+	SortOrder        int32              `json:"sort_order"`
 	PublishedAt      pgtype.Timestamptz `json:"published_at"`
 	AuthorID         pgtype.UUID        `json:"author_id"`
 	Access           string             `json:"access"`
