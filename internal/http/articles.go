@@ -796,13 +796,5 @@ func toPublicArticleResponse(article db.Article, category articleCategoryRespons
 
 func isAcademyPreviewBlock(block map[string]any) bool {
 	preview, ok := block["preview"].(bool)
-	if !ok || !preview {
-		return false
-	}
-	switch block["type"] {
-	case "heading", "paragraph", "callout", "figure":
-		return true
-	default:
-		return false
-	}
+	return ok && preview
 }
