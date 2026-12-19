@@ -121,10 +121,32 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 		v1.Route("/articles", func(r chi.Router) {
 			r.Get("/", articles.listPublic("blog"))
 			r.Get("/{slug}", articles.getPublic("blog"))
+			r.Get("/{slug}/reviews", social.listArticleReviews("blog"))
+			r.Get("/{slug}/comments", social.listArticleComments("blog"))
+			r.Group(func(r chi.Router) {
+				r.Use(requireAuthenticatedUser(pool))
+				r.Put("/{slug}/reviews", social.upsertArticleReview("blog"))
+				r.Delete("/{slug}/reviews", social.deleteArticleReview("blog"))
+				r.Post("/{slug}/comments", social.createArticleComment("blog"))
+				r.Patch("/{slug}/comments/{commentID}", social.updateArticleComment("blog"))
+				r.Delete("/{slug}/comments/{commentID}", social.deleteArticleComment("blog"))
+			})
 		})
 		v1.Route("/academy", func(r chi.Router) {
 			r.Get("/", articles.listPublic("academy"))
 			r.Get("/{slug}", articles.getPublic("academy"))
+			r.Get("/{slug}/reviews", social.listArticleReviews("academy"))
+			r.Get("/{slug}/comments", social.listArticleComments("academy"))
+			r.Group(func(r chi.Router) {
+				r.Use(requireAuthenticatedUser(pool))
+				r.Get("/{slug}/progress", articles.getAcademyProgress)
+				r.Put("/{slug}/progress", articles.saveAcademyProgress)
+				r.Put("/{slug}/reviews", social.upsertArticleReview("academy"))
+				r.Delete("/{slug}/reviews", social.deleteArticleReview("academy"))
+				r.Post("/{slug}/comments", social.createArticleComment("academy"))
+				r.Patch("/{slug}/comments/{commentID}", social.updateArticleComment("academy"))
+				r.Delete("/{slug}/comments/{commentID}", social.deleteArticleComment("academy"))
+			})
 		})
 		v1.Route("/auth", func(r chi.Router) {
 			r.Post("/magic-link", auth.requestMagicLink)
@@ -152,32 +174,6 @@ func NewRouter(pool *pgxpool.Pool, cfg config.Config, sender MagicLinkSender) ht
 			r.Get("/{slug}", jobs.getPublic)
 		})
 
-		v1.Route("/articles/{slug}", func(r chi.Router) {
-			r.Get("/reviews", social.listArticleReviews("blog"))
-			r.Get("/comments", social.listArticleComments("blog"))
-			r.Group(func(r chi.Router) {
-				r.Use(requireAuthenticatedUser(pool))
-				r.Put("/reviews", social.upsertArticleReview("blog"))
-				r.Delete("/reviews", social.deleteArticleReview("blog"))
-				r.Post("/comments", social.createArticleComment("blog"))
-				r.Patch("/comments/{commentID}", social.updateArticleComment("blog"))
-				r.Delete("/comments/{commentID}", social.deleteArticleComment("blog"))
-			})
-		})
-		v1.Route("/academy/{slug}", func(r chi.Router) {
-			r.Get("/reviews", social.listArticleReviews("academy"))
-			r.Get("/comments", social.listArticleComments("academy"))
-			r.Group(func(r chi.Router) {
-				r.Use(requireAuthenticatedUser(pool))
-				r.Get("/progress", articles.getAcademyProgress)
-				r.Put("/progress", articles.saveAcademyProgress)
-				r.Put("/reviews", social.upsertArticleReview("academy"))
-				r.Delete("/reviews", social.deleteArticleReview("academy"))
-				r.Post("/comments", social.createArticleComment("academy"))
-				r.Patch("/comments/{commentID}", social.updateArticleComment("academy"))
-				r.Delete("/comments/{commentID}", social.deleteArticleComment("academy"))
-			})
-		})
 		v1.Route("/platforms/{slug}/reviews", func(r chi.Router) {
 			r.Get("/", social.listPlatformReviews)
 			r.Group(func(r chi.Router) {
