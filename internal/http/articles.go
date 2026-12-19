@@ -47,35 +47,35 @@ type articleRequest struct {
 }
 
 type articleResponse struct {
-	Type             string            `json:"type,omitempty"`
-	SchemaVersion    string            `json:"schema_version,omitempty"`
-	ID               string            `json:"id"`
-	Kind             string            `json:"kind"`
-	Slug             string            `json:"slug"`
-	Title            map[string]string `json:"title"`
-	Summary          map[string]string `json:"summary"`
-	Description      map[string]string `json:"description,omitempty"`
-	CoverURL         *string           `json:"cover_url"`
-	YoutubeID        *string           `json:"youtube_id"`
-	BodyMD           map[string]string `json:"body_md,omitempty"`
-	Blocks           *[]map[string]any `json:"blocks,omitempty"`
-	EstimatedMinutes *int32            `json:"estimated_minutes,omitempty"`
-	Tags             []string          `json:"tags,omitempty"`
-	Difficulty       *string           `json:"difficulty,omitempty"`
-	ShowProgress     *bool             `json:"show_progress,omitempty"`
-	AllowInteraction *bool             `json:"allow_interaction,omitempty"`
+	Type             string                  `json:"type,omitempty"`
+	SchemaVersion    string                  `json:"schema_version,omitempty"`
+	ID               string                  `json:"id"`
+	Kind             string                  `json:"kind"`
+	Slug             string                  `json:"slug"`
+	Title            map[string]string       `json:"title"`
+	Summary          map[string]string       `json:"summary"`
+	Description      map[string]string       `json:"description,omitempty"`
+	CoverURL         *string                 `json:"cover_url"`
+	YoutubeID        *string                 `json:"youtube_id"`
+	BodyMD           map[string]string       `json:"body_md,omitempty"`
+	Blocks           *[]map[string]any       `json:"blocks,omitempty"`
+	EstimatedMinutes *int32                  `json:"estimated_minutes,omitempty"`
+	Tags             []string                `json:"tags,omitempty"`
+	Difficulty       *string                 `json:"difficulty,omitempty"`
+	ShowProgress     *bool                   `json:"show_progress,omitempty"`
+	AllowInteraction *bool                   `json:"allow_interaction,omitempty"`
 	Excerpt          map[string]string       `json:"excerpt,omitempty"`
 	PlatformID       *string                 `json:"platform_id"`
 	Category         articleCategoryResponse `json:"category"`
 	Status           string                  `json:"status"`
-	IsFeatured       bool              `json:"is_featured"`
-	SortOrder        int32             `json:"sort_order"`
-	PublishedAt      *string           `json:"published_at"`
-	AuthorID         *string           `json:"author_id"`
-	Access           string            `json:"access"`
-	CreatedAt        string            `json:"created_at"`
-	UpdatedAt        string            `json:"updated_at"`
-	ContentTruncated bool              `json:"content_truncated"`
+	IsFeatured       bool                    `json:"is_featured"`
+	SortOrder        int32                   `json:"sort_order"`
+	PublishedAt      *string                 `json:"published_at"`
+	AuthorID         *string                 `json:"author_id"`
+	Access           string                  `json:"access"`
+	CreatedAt        string                  `json:"created_at"`
+	UpdatedAt        string                  `json:"updated_at"`
+	ContentTruncated bool                    `json:"content_truncated"`
 }
 
 func newArticleHandler(pool *pgxpool.Pool) *articleHandler {
